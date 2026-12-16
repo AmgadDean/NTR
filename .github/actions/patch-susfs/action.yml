@@ -44,9 +44,18 @@ runs:
 
         marker = "memcpy(&tmp, utsname(), sizeof(tmp));"
         if "susfs_spoof_uname(&tmp);" not in source:
-            if source.count(marker) != 1:
-                raise SystemExit("Could not uniquely locate the newuname() utsname copy")
-            source = source.replace(marker, marker + "\n" + hook.rstrip(), 1)
+            start = source.find(function)
+            if start < 0 or source.count(function) != 1:
+                raise SystemExit("Could not uniquely locate newuname() in kernel/sys.c")
+
+            next_syscall = source.find("\\nSYSCALL_DEFINE", start + len(function))
+            end = next_syscall if next_syscall >= 0 else len(source)
+            body = source[start:end]
+
+            if body.count(marker) != 1:
+                raise SystemExit("Could not uniquely locate the utsname copy inside newuname()")
+            body = body.replace(marker, marker + "\\n" + hook.rstrip(), 1)
+            source = source[:start] + body + source[end:]
 
         path.write_text(source)
         print("Applied SUSFS uname hook while preserving the existing custom uname override.")
