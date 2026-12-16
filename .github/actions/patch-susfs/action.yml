@@ -15,7 +15,7 @@ runs:
         fetch "$SUSFS_PATCH_URL" "$patch_file"
 
         log_info "Applying SuSFS patch (kernel/sys.c handled separately for this kernel's custom uname logic)"
-        patch -p1 --exclude=kernel/sys.c < "$patch_file"
+        git apply --exclude=kernel/sys.c "$patch_file"
         rm -f "$patch_file"
 
         python3 - <<'PY'
