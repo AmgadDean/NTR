@@ -11,10 +11,50 @@ runs:
         cd "$GITHUB_WORKSPACE"
         require_vars SUSFS_PATCH_URL RESUKISU_SETUP_URL DEFCONFIG
 
-        apply_remote_patch "$SUSFS_PATCH_URL"
+        patch_file="$(mktemp "$(nova_tmp)/susfs-patch.XXXXXX")"
+        fetch "$SUSFS_PATCH_URL" "$patch_file"
+
+        log_info "Applying SuSFS patch (kernel/sys.c handled separately for this kernel's custom uname logic)"
+        patch -p1 --exclude=kernel/sys.c < "$patch_file"
+        rm -f "$patch_file"
+
+        python3 - <<'PY'
+        from pathlib import Path
+
+        path = Path("kernel/sys.c")
+        source = path.read_text()
+
+        declarations = """#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
+        extern struct static_key_false susfs_is_uname_spoof_buffer_set;
+        extern void susfs_spoof_uname(struct new_utsname* tmp);
+        #endif
+        """
+
+        function = "SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)"
+        hook = """#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
+        if (static_branch_likely(&susfs_is_uname_spoof_buffer_set))
+        susfs_spoof_uname(&tmp);
+        #endif
+        """
+
+        if "extern struct static_key_false susfs_is_uname_spoof_buffer_set;" not in source:
+            if source.count(function) != 1:
+                raise SystemExit("Could not uniquely locate newuname() in kernel/sys.c")
+            source = source.replace(function, declarations + "\\n" + function, 1)
+
+        marker = "memcpy(&tmp, utsname(), sizeof(tmp));"
+        if "susfs_spoof_uname(&tmp);" not in source:
+            if source.count(marker) != 1:
+                raise SystemExit("Could not uniquely locate the newuname() utsname copy")
+            source = source.replace(marker, marker + "\\n" + hook.rstrip(), 1)
+
+        path.write_text(source)
+        print("Applied SUSFS uname hook while preserving the existing custom uname override.")
+        PY
+
         run_remote_script "$RESUKISU_SETUP_URL"
 
-        for option in CONFIG_KSU CONFIG_KSU_SUSFS; do
+        for option in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_SPOOF_UNAME; do
           scripts/config --file "arch/arm64/configs/$DEFCONFIG" --enable "$option"
         done
 
