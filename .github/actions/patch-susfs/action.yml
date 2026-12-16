@@ -48,13 +48,13 @@ runs:
             if start < 0 or source.count(function) != 1:
                 raise SystemExit("Could not uniquely locate newuname() in kernel/sys.c")
 
-            next_syscall = source.find("\\nSYSCALL_DEFINE", start + len(function))
+            next_syscall = source.find("\nSYSCALL_DEFINE", start + len(function))
             end = next_syscall if next_syscall >= 0 else len(source)
             body = source[start:end]
 
             if body.count(marker) != 1:
                 raise SystemExit("Could not uniquely locate the utsname copy inside newuname()")
-            body = body.replace(marker, marker + "\\n" + hook.rstrip(), 1)
+            body = body.replace(marker, marker + "\n" + hook.rstrip(), 1)
             source = source[:start] + body + source[end:]
 
         path.write_text(source)
