@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - upgrade/susfs-v2.4.0-m52-5.4
+      - upgrade/susfs-next-m52-5.4
   workflow_dispatch:
     inputs:
       variant:
