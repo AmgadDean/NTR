@@ -14,9 +14,11 @@ runs:
         patch_file="$(mktemp "$(nova_tmp)/susfs-patch.XXXXXX")"
         fetch "$SUSFS_PATCH_URL" "$patch_file"
 
-        log_info "Applying SuSFS patch (kernel/sys.c handled separately for this kernel's custom uname logic)"
-        git apply --exclude=kernel/sys.c "$patch_file"
+        log_info "Applying SuSFS v2.4.0 Linux 5.4 patch; kernel/sys.c is adapted separately"
+        apply_status=0
+        git apply --reject --exclude=kernel/sys.c --exclude='*.rej' "$patch_file" || apply_status=$?
         rm -f "$patch_file"
+        log_info "Patch apply status: $apply_status (known Samsung M52 context differences are adapted below)"
 
         python3 - <<'PY'
         from pathlib import Path
@@ -61,9 +63,209 @@ runs:
         print("Applied SUSFS uname hook while preserving the existing custom uname override.")
         PY
 
+        # Adapt the few v2.4.0 5.4 hunks whose context differs in Samsung's M52 tree.
+        python3 - <<'PY'
+        from pathlib import Path
+
+        def add_after(path, marker, addition):
+            p = Path(path)
+            s = p.read_text()
+            if addition in s:
+                return
+            if s.count(marker) != 1:
+                raise SystemExit(f"Could not uniquely locate insertion point in {path}: {marker!r}")
+            p.write_text(s.replace(marker, marker + "\n" + addition, 1))
+
+        add_after(
+            "fs/namei.c",
+            "#include <linux/uaccess.h>",
+            "#ifdef CONFIG_KSU_SUSFS\n#include <linux/susfs_def.h>\n#endif // #ifdef CONFIG_KSU_SUSFS",
+        )
+        add_after(
+            "fs/proc/base.c",
+            "#include <linux/cpufreq_times.h>",
+            "#if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux/susfs_def.h>\n#endif // #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)",
+        )
+        add_after(
+            "fs/proc/task_mmu.c",
+            "#include <linux/ctype.h>",
+            "#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux/susfs_def.h>\n#endif // #if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)",
+        )
+        add_after(
+            "mm/memory.c",
+            "#include <asm/pgtable.h>",
+            "#ifdef CONFIG_KSU_SUSFS_SUS_MAP\n#include <linux/susfs_def.h>\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP",
+        )
+
+        ns_path = Path("fs/namespace.c")
+        ns = ns_path.read_text()
+        add_after(
+            "fs/namespace.c",
+            "#include <linux/shmem_fs.h>",
+            "#ifdef CONFIG_KSU_SUSFS\n#include <linux/susfs_def.h>\n#endif // #ifdef CONFIG_KSU_SUSFS",
+        )
+        ns = ns_path.read_text()
+        ns_decls = """#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+        extern bool susfs_is_current_ksu_domain(void);
+        extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;
+        #define CL_COPY_MNT_NS BIT(25) /* used by copy_mnt_ns() */
+        #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT"""
+        if "extern bool susfs_is_current_ksu_domain(void);" not in ns:
+            marker = '#include "internal.h"'
+            if ns.count(marker) != 1:
+                raise SystemExit("Could not uniquely locate fs/namespace.c internal.h include")
+            ns = ns.replace(marker, marker + "\n\n" + ns_decls, 1)
+
+        lookup_marker = """struct mount *__lookup_mnt(struct vfsmount *mnt, struct dentry *dentry)
+        {
+        \tstruct hlist_head *head = m_hash(mnt, dentry);
+        \tstruct mount *p;
+        """
+        lookup_hook = """#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+        \tif (susfs_is_current_proc_umounted()) {
+        \t\thlist_for_each_entry_rcu(p, head, mnt_hash) {
+        \t\t\tif (p->mnt_id < DEFAULT_KSU_MNT_ID &&
+        #ifdef CONFIG_KDP_NS
+        \t\t\t\t((struct kdp_mount *)(p->mnt_parent))->mnt == mnt &&
+        #else
+        \t\t\t\t&p->mnt_parent->mnt == mnt &&
+        #endif
+        \t\t\t\tp->mnt_mountpoint == dentry)
+        \t\t\t\treturn p;
+        \t\t}
+        \t\treturn NULL;
+        \t}
+        #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+
+        """
+        if "if (susfs_is_current_proc_umounted())" not in ns:
+            if ns.count(lookup_marker) != 1:
+                raise SystemExit("Could not uniquely locate __lookup_mnt() in fs/namespace.c")
+            ns = ns.replace(lookup_marker, lookup_marker + lookup_hook, 1)
+
+        copy_fn = "struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,"
+        if "copy_flags |= CL_COPY_MNT_NS;" not in ns:
+            start = ns.find(copy_fn)
+            if start < 0:
+                raise SystemExit("Could not locate copy_mnt_ns() in fs/namespace.c")
+            copy_tree = ns.find("#ifdef CONFIG_KDP_NS", start)
+            if copy_tree < 0:
+                raise SystemExit("Could not locate Samsung copy_tree() branch in copy_mnt_ns()")
+            ns = ns[:copy_tree] + "#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n\tcopy_flags |= CL_COPY_MNT_NS;\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n" + ns[copy_tree:]
+        ns_path.write_text(ns)
+
+        fd_path = Path("fs/proc/fd.c")
+        fd = fd_path.read_text()
+        seq_start = fd.find("static int seq_show(")
+        if seq_start < 0:
+            raise SystemExit("Could not locate seq_show() in fs/proc/fd.c")
+        ret_marker = "\tif (ret)\n\t\treturn ret;\n"
+        ret_pos = fd.find(ret_marker, seq_start)
+        if ret_pos < 0:
+            raise SystemExit("Could not locate seq_show() return guard in fs/proc/fd.c")
+        fd_hook = r"""#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+        if (susfs_is_current_app_uid()) {
+        \tstruct inode *inode = file_inode(file);
+        \tbool is_fuse = false;
+        \tif (susfs_is_inode_sus_kstat(inode, &is_fuse)) {
+        \t\tint mnt_id = real_mount(file->f_path.mnt)->mnt_id;
+        \t\tunsigned long ino = inode->i_ino;
+        \t\tsusfs_sus_kstat_spoof_proc_fd_seq_show(&mnt_id, &ino, inode->i_sb->s_dev);
+        \t\tseq_printf(m, "pos:\\t%lli\\nflags:\\t0%o\\nmnt_id:\\t%i\\nino:\\t%lu\\n",
+        \t\t\t(long long)file->f_pos, f_flags, mnt_id, ino);
+        \t\tgoto bypass_orig_flow;
+        \t}
+        }
+        #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+
+        #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+        if (likely(susfs_is_current_proc_umounted())) {
+        \tstruct mount *mnt = real_mount(file->f_path.mnt);
+        \tif (mnt->mnt_id >= DEFAULT_KSU_MNT_ID) {
+        \t\tseq_printf(m, "pos:\\t%lli\\nflags:\\t0%o\\nmnt_id:\\t%i\\nino:\\t%lu\\n",
+        \t\t\t(long long)file->f_pos, f_flags,
+        \t\t\tsusfs_get_non_sus_mnt_id_from_mnt(mnt), file_inode(file)->i_ino);
+        \t\tgoto bypass_orig_flow;
+        \t}
+        }
+        #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+
+        """
+        if "bypass_orig_flow:" not in fd:
+            insert_at = ret_pos + len(ret_marker)
+            fd = fd[:insert_at] + "\n" + fd_hook + fd[insert_at:]
+            label = """#if defined(CONFIG_KSU_SUSFS_SUS_MOUNT) || defined(CONFIG_KSU_SUSFS_SUS_KSTAT)
+        bypass_orig_flow:
+        #endif // #if defined(CONFIG_KSU_SUSFS_SUS_MOUNT) || defined(CONFIG_KSU_SUSFS_SUS_KSTAT)
+        """
+            show_marker = "\tshow_fd_locks(m, file, files);"
+            if fd.count(show_marker) != 1:
+                raise SystemExit("Could not uniquely locate show_fd_locks() in fs/proc/fd.c")
+            fd = fd.replace(show_marker, label + show_marker, 1)
+        fd_path.write_text(fd)
+
+        sys_path = Path("kernel/sys.c")
+        sys = sys_path.read_text()
+        if "susfs_is_priority_uid_filtered" not in sys:
+            decl_marker = "SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)"
+            decl = """#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+        extern bool susfs_is_priority_uid_filtered(uid_t uid);
+        #endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+
+        """
+            if sys.count(decl_marker) != 1:
+                raise SystemExit("Could not uniquely locate setpriority() in kernel/sys.c")
+            sys = sys.replace(decl_marker, decl + decl_marker, 1)
+            uid_marker = "else if (!uid_eq(uid, cred->uid)) {"
+            check = """else if (!uid_eq(uid, cred->uid)) {
+        #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+        \tif (cred->uid.val >= 10000 && susfs_is_priority_uid_filtered(uid.val))
+        \t\tgoto out_unlock;
+        #endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER"""
+            if sys.count(uid_marker) != 2:
+                raise SystemExit("Expected two user-priority lookup sites in kernel/sys.c")
+            sys = sys.replace(uid_marker, check, 2)
+            sys_path.write_text(sys)
+
+        link_path = Path("scripts/link-vmlinux.sh")
+        link = link_path.read_text()
+        link_marker = '\tif [ -n "\${CONFIG_KALLSYMS_ABSOLUTE_PERCPU}" ]; then'
+        link_hook = """\tif [ -n "\${CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS}" ]; then
+        \tkallsymopt="\${kallsymopt} --ksu-susfs-symbol-hide"
+        \tfi
+
+        """
+        if "--ksu-susfs-symbol-hide" not in link:
+            if link.count(link_marker) != 1:
+                raise SystemExit("Could not uniquely locate kallsyms options in scripts/link-vmlinux.sh")
+            link = link.replace(link_marker, link_hook + link_marker, 1)
+            link_path.write_text(link)
+
+        susfs = Path("fs/susfs.c")
+        if not susfs.exists() or '#define SUSFS_VERSION "v2.4.0"' not in susfs.read_text():
+            raise SystemExit("The applied kernel patch does not contain the expected SuSFS v2.4.0 core")
+
+        expected_rejects = {
+            "fs/namei.c.rej",
+            "fs/namespace.c.rej",
+            "fs/proc/base.c.rej",
+            "fs/proc/fd.c.rej",
+            "fs/proc/task_mmu.c.rej",
+            "mm/memory.c.rej",
+        }
+        rejects = {str(p) for p in Path(".").rglob("*.rej")}
+        unexpected = rejects - expected_rejects
+        if unexpected:
+            raise SystemExit(f"Unexpected SuSFS patch rejects remain: {sorted(unexpected)}")
+        for name in rejects:
+            Path(name).unlink()
+
+        print("Applied M52-specific SuSFS v2.4.0 compatibility adaptations.")
+        PY
+
         # KernelSU is already integrated by setup-ksu. Running a second
         # fork's setup script here would replace the selected, pinned fork.
-        for option in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_SPOOF_UNAME; do
+        for option in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_SPOOF_UNAME CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
           scripts/config --file "arch/arm64/configs/$DEFCONFIG" --enable "$option"
         done
 
