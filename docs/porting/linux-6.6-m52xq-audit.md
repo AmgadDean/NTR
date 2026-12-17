@@ -46,7 +46,13 @@ The M52 DTS declares `compatible = "novatek,NVT-ts"`. The candidate file `driver
 
 ### Additional M52 hardware paths still requiring audit
 
-The M52 DTS includes Siliconmitus SM5714 charger and fuel-gauge nodes, Samsung SEC battery integration, an ET5xx fingerprint node, TFA audio amplifier, regulators, vibrator, hall sensor and other board-specific peripherals. Candidate source paths exist for several of these (including SM5714, Samsung battery and ET5xx), but source presence is not proof that their Kconfig options are enabled, objects compile, or their One UI interfaces and DTS bindings are compatible.
+The M52 DTS includes Siliconmitus SM5714 charger and fuel-gauge nodes, Samsung SEC battery integration and an ET5xx fingerprint node. The run #11 build log provides positive compile evidence for these paths:
+
+- `CONFIG_MFD_SM5714=y`, `CONFIG_CHARGER_SM5714=y` and `CONFIG_FUELGAUGE_SM5714=y` were merged into the build config. The SM5714 MFD core/IRQ objects, charger/charger-operational objects and fuel-gauge object all compiled.
+- `CONFIG_BATTERY_SAMSUNG=y` was merged. Samsung SEC battery core, DT, sysfs, thermal, vote, ADC, CISD and time-to-full objects compiled.
+- `CONFIG_SENSORS_FINGERPRINT=y` and `CONFIG_SENSORS_ET5XX=y` were merged. The Qualcomm fingerprint common framework and ET5xx SPI/data-transfer objects compiled. The DTS compatible `etspi,et5xx` matches the ET5xx driver's OF table.
+
+This advances these components to **compile-verified**, not runtime-verified. The SM5714 MFD compatible matches `siliconmitus,sm5714mfd`; the charger, fuel-gauge and SEC battery OF compatibles match the M52 DTS nodes. Battery table values, charging policy, IRQ handling, thermal behavior, fingerprint SPI/regulator/GPIO behavior, Samsung vendor interfaces and real charging/fingerprint operation still require device validation. CI should assert these symbols and objects on every future bring-up run.
 
 ### Remaining risks
 
