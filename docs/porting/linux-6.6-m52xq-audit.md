@@ -273,3 +273,34 @@ However, the candidate tree has no `drivers/muic/common/` directory and no `driv
 The three stock source files were scanned for their external MUIC/SM5714/PDIC/manager/VBUS/battery helper calls. The main driver reaches into common notifier/parameter APIs, charger and SEC battery helpers, factory parameter access, USB/OTG notification, VBUS notifier registration, and optional PDIC hooks. The AFC companion directly performs AFC/QC negotiation and calls charger power-supply properties and shared MUIC helpers. The PDIC companion requires either Samsung PDIC notifier registration or Type-C manager notifier registration plus Samsung battery notifier/SEC PD interfaces. This confirms that compiling only the primary I2C source would not be a meaningful port validation.
 
 Current decision remains unchanged: keep SM5714 MUIC disabled and do not stage the driver yet. The next safe experiment should first build a dependency matrix from actual candidate source providers and Kconfig symbols, then select the smallest non-charging, non-PDIC source subset for a compile-only check. Do not stub notifier/charging providers merely to force a green build; unresolved runtime providers must remain explicit. No driver source was added, no device configuration was changed, and no hardware operation was tested.
+
+
+### Samsung battery, notifier, USB-notify and factory-provider mapping
+
+A source-tree inventory was performed against the pinned candidate Linux 6.6 commit. This separates APIs that have a real candidate implementation from headers that merely declare interfaces.
+
+**Available candidate providers / APIs**
+
+- SEC battery implementation exists under `drivers/battery/common/`, including `sec_battery.c` (blob SHA `517338cb8e05276dfd736ab1921a12a5ebfd5ded`) and `sec_battery_thermal.c` (blob SHA `a2d03b792628c79c35eec6c0e88a89df900f4463`). The M52-specific battery header is present and selected by the M52 project configuration.
+- The candidate M52 battery common header `include/linux/battery/sec_battery_common_a52sxq_m52xq.h` (blob SHA `246c36a780e200258ac3cc4fe164b365a3637018`) defines `psy_do_property` as a power-supply helper macro. It is not a missing standalone function provider; its behavior still depends on the registered power-supply devices/properties.
+- `drivers/samsung/sec_class.c` (blob SHA `8987a4597a75634933906fb8effa9228c65e54c1`) implements and exports `___sec_device_create` and `sec_device_destroy`. This is a real provider for the SEC class API used by the MUIC common sources.
+- Candidate SM5714 MFD core/IRQ providers are present, as described in the preceding section, and expose the low-level register access needed by the MUIC layer.
+
+**Headers without a matching provider found in this candidate tree**
+
+- `include/linux/samsung/sec_param.h` declares `sec_set_param`, but no Samsung SEC parameter implementation source was found in the candidate tree inventory. The stock MUIC main driver uses this for factory/parameter persistence. Do not enable that code path until the provider is found or the call is correctly guarded by a verified feature configuration.
+- `include/linux/usb_notify.h` declares `get_otg_notify` when its feature is enabled and supplies a NULL inline fallback when disabled. The corresponding Samsung USB notification provider source was not found in the candidate tree. Keep USB notification-dependent paths disabled for an initial compile test.
+- `include/linux/battery/battery_notifier.h` declares the battery/PDIC notifier registration API, but no corresponding notifier provider source was found. The stock PDIC companion cannot be enabled based on this header alone.
+- `include/linux/usb/typec/common/pdic_notifier.h` and `include/linux/usb/typec/manager/usb_typec_manager_notifier.h` expose declarations/types, but no matching Samsung PDIC or Type-C manager notifier provider implementation was found in the candidate tree. The manager header itself includes the absent `linux/vbus_notifier.h` when VBUS notifier support is selected.
+- The stock MUIC driver includes `linux/switch.h`, which is absent from the candidate at that path. This is not an ordinary unused include: stock MUIC sysfs/switch behavior must be understood or safely isolated before integrating the primary driver.
+- No `drivers/muic/common/` implementation exists in the pinned candidate source tree. The common MUIC providers used in the earlier successful compile-only run were copied into a temporary CI overlay from stock; they are not candidate-native providers.
+
+**Battery coupling**
+
+The candidate SEC battery implementation includes MUIC-dependent thermal logic under `CONFIG_MUIC_NOTIFIER`, including an external declaration for `muic_set_hiccup_mode()`. This symbol was provided by the stock `muic-core.c` in the prior temporary overlay, which is why the common-provider compile experiment could link. This proves a compile dependency only. It does not establish that the candidate's battery charging policy, SM5714 charger power-supply properties, AFC negotiation, or hiccup behavior is correct on M52 hardware.
+
+**Safe next test boundary**
+
+A minimal primary-MUIC compile experiment may be possible only after the stock common M52 MUIC ABI is reconciled and the absent feature providers are explicitly excluded through verified Kconfig guards. Keep factory parameter persistence, Android switch integration, USB/OTG notification, PDIC/manager/VBUS notifier, AFC/QC negotiation and charging-control paths disabled. Do not add dummy provider stubs that return success or pretend to implement hardware events. If a source cannot compile without one of those providers, record it as a blocker rather than disguising it.
+
+No candidate driver source, Kconfig, Makefile, or M52 device configuration was changed in this iteration. This remains a source audit; no new build or hardware validation was performed.
