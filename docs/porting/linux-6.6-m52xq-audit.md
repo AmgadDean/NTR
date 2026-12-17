@@ -136,3 +136,18 @@ The stock drivers/muic/common/muic_notifier.c is 17,305 bytes and exports the MU
 The stock PDIC notifier header is also byte-for-byte identical to the candidate public header (Git blob SHA 3d7a349eeaec625cd9df1a6573685e96516f881b), but the provider source is absent from candidate 6.6 and pulls in PDIC core/sysfs, USB notification and battery notification interfaces. Header identity alone is not enough to enable PDIC event handling.
 
 **Next isolated test candidate:** MUIC notifier provider only, with its Kconfig symbol disabled by default and no MUIC_SM5714 or PDIC integration enabled. No source has been imported yet; no compile or runtime claim is made.
+
+
+### MUIC notifier isolated-build dependency review
+
+The pinned candidate's M52-selected notifier header is the exact stock M52 header (blob SHA `d597021059e1299f08db614247f6024a6ecd9435`). The candidate's top-level `include/linux/muic/common/muic_notifier.h` is only a selector; its `#else` path includes `muic_notifier_a52sxq_m52xq.h`. This distinction matters when comparing the actual ABI.
+
+The candidate also provides `include/linux/sec_class.h`, which forwards to `include/linux/samsung/sec_class.h`. That header declares `sec_device_create` and `sec_device_destroy` when `CONFIG_DRV_SAMSUNG` is enabled, and the candidate has a matching `drivers/samsung/sec_class.c` provider built through `drivers/samsung/Makefile`. Thus the notifier's optional sec-class device creation has a candidate-side provider; it is not a missing include. The candidate sec-class implementation uses the Linux 6.4+ `class_create("sec")` signature, appropriate for the pinned 6.6 kernel.
+
+For a first compile-only notifier object, the safe feature boundary is:
+- Enable only the common MUIC notifier object and its prerequisite `USE_MUIC`/I2C Kconfig plumbing.
+- Keep `CONFIG_PDIC_NOTIFIER`, `CONFIG_PDIC_SLSI_NON_MCU`, `CONFIG_MUIC_SM5504_POGO`, `CONFIG_SEC_FACTORY`, and `CONFIG_MUIC_COMMON_SYSFS` disabled. This excludes the optional Samsung PDIC context ABI, secondary notifier chain, pogo path, factory switch path and sysfs subsystem from the first compile.
+- Do not add `muic-core.o`, `muic_param.o`, PDIC/Type-C/VBUS providers, or the SM5714 MUIC driver to this test.
+- Verify the object compiles and inspect undefined symbols before any link/config enablement. The source's own notifier-chain APIs are local to this provider; compile success alone will not establish the full MUIC event path.
+
+The candidate's sec-class API is therefore a mapped dependency, but no compile test has yet been run. The next implementation change should add the notifier source as an isolated, disabled-by-default build target in the experimental branch's CI overlay, then assert the object and inspect its undefined-symbol list. Do not enable the notifier in a device config and do not enable `MUIC_SM5714`.
