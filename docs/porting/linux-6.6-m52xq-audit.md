@@ -1,6 +1,6 @@
 # Linux 6.6 M52xq port audit
 
-Status: compile-only Linux 6.6 bring-up has verified several M52 display, touchscreen, SM5714 charging/battery and fingerprint objects. The candidate still has unresolved Novatek touch and SM5714 MUIC integration; battery calibration and hardware/One UI compatibility remain unproven. No bootable artifact exists.
+Status: compile-only Linux 6.6 bring-up has verified several M52 display, touchscreen, SM5714 charging/battery and fingerprint objects. The candidate still has unresolved Novatek touch and the SM5714 MUIC has a known M52 source but is not yet ported; battery calibration and hardware/One UI compatibility remain unproven. No bootable artifact exists.
 
 ## Target
 
@@ -54,11 +54,22 @@ The M52 DTS includes Siliconmitus SM5714 charger and fuel-gauge nodes, Samsung S
 
 This advances these components to **compile-verified**, not runtime-verified. The SM5714 MFD compatible matches `siliconmitus,sm5714mfd`; the charger, fuel-gauge and SEC battery OF compatibles match the M52 DTS nodes. The M52 sec_battery.h selects sec_battery_a52sxq_m52xq.h unless the unrelated CONFIG_SEC_A73XQ_PROJECT is set; the M52 config selects CONFIG_SEC_M52XQ_PROJECT, not A73XQ. The non-A73XQ Makefile path builds the root M52 SEC battery sources. The M52 DTS advertises a 5000 mAh capacity and includes SM5714 fuel-gauge calibration tables, but those values and tables have not been compared with the exact M52 stock firmware/device calibration. Do not alter or infer safe charging limits from compile results. Battery table values, charging policy, IRQ handling, thermal behavior, fingerprint SPI/regulator/GPIO behavior, Samsung vendor interfaces and real charging/fingerprint operation still require device validation. CI should assert these symbols and objects on every future bring-up run.
 
-### SM5714 MUIC integration is unresolved
+### SM5714 MUIC: exact M52 reference found; 6.6 port still pending
 
-The SM5714 MFD source conditionally adds an sm5714-muic child only under CONFIG_MUIC_SM5714. The candidate tree has no SM5714 MUIC driver source or matching Kconfig/Makefile entry, and the M52 vendor config does not enable that symbol. The M52 SEC battery header and battery logic contain MUIC notifier integration, but that notifier API alone does not provide an SM5714 MUIC implementation. Do not add a guessed Kconfig symbol or enable a different vendor MUIC driver without proving its chip/bus/protocol compatibility. Treat wired cable classification, AFC/accessory detection and MUIC-mediated charger coordination as unresolved until the matching M52 implementation or a verified Type-C/PD path is identified.
+The missing implementation has now been located in the user's M52 stock source repository, `AmgadDean/m52-ost`, branch `sep-15/stock`, and independently in `JingMatrix/samsung_sm7325`. The matching M52 implementation is split into:
 
-The M52 DTS currently declares the SM5714 charger and fuel-gauge child nodes and an I2C MFD node with compatible siliconmitus,sm5714mfd. The charger and fuel-gauge drivers are present and compile-verified, but that does not validate interrupt routing, cable classification, charging policy or physical charging behavior.
+- `drivers/muic/sm/sm5714/sm5714-muic.c` (stock blob SHA `5ccfc0ca45a9df4daa4792a5aedfb4176d98614e`)
+- `drivers/muic/sm/sm5714/sm5714-muic-afc.c` (stock blob SHA `d38a5be7490cc9d0c2d377780608177a6441a928`)
+- `drivers/muic/sm/sm5714/sm5714-muic-pdic.c` (stock blob SHA `4e85c304bf876e68c0b4f2858163a778c70503ba`)
+- `drivers/muic/sm/sm5714/Kconfig`, `Makefile`, and `include/linux/muic/sm/sm5714/sm5714-muic.h`.
+
+The stock Kconfig defines `MUIC_SM5714` depending on Samsung's `USE_MUIC`; the Makefile links the main MUIC and AFC objects and conditionally links PDIC integration. The 6.6 candidate MFD core already has a conditional `CONFIG_MUIC_SM5714` child-cell entry, but the candidate does not contain the corresponding `drivers/muic/sm/sm5714` driver directory or its Kconfig/Makefile. Candidate M52 MUIC common headers exist and select the M52-specific definitions, but this is not proof that all required common MUIC implementation and notifier services are present.
+
+The reference driver is not a standalone drop-in. Its includes and call paths depend on Samsung MUIC common/notifier APIs, PDIC notifier or Type-C manager notifier, VBUS notifier, Samsung SEC battery/charging helpers, MFD SM5714 register interfaces, and optional factory/USB notification integrations. The PDIC companion also uses Samsung-specific notification structures and cable/role/water handling. These dependencies must be mapped against the 6.6 candidate before importing code. In particular, confirm that the candidate's MUIC common implementation, notifier providers, PDIC notifier ABI, Type-C manager, VBUS notifier, and Samsung battery APIs match the M52 stock interfaces.
+
+**Status:** exact chip-specific source found; no driver code has been copied or enabled in the 6.6 branch yet. Do not enable `CONFIG_MUIC_SM5714` until the dependency/API port compiles and the MFD child probe path is validated. Wired cable classification, AFC/QC behavior, accessory detection, PDIC role/water handling, and MUIC-mediated charger coordination remain runtime-unverified.
+
+The M52 DTS declares the SM5714 charger and fuel-gauge child nodes and an I2C MFD node with compatible `siliconmitus,sm5714mfd`. The charger and fuel-gauge drivers are compile-verified, but that does not validate interrupt routing, MUIC operation, charging policy or physical charging behavior.
 
 ### Follow-up CI finding
 
