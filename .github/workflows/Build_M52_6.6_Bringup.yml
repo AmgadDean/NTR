@@ -37,8 +37,13 @@ jobs:
           set -euxo pipefail
           mkdir -p drivers/muic/common
           cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic_notifier.c" drivers/muic/common/
+          cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic-core.c" drivers/muic/common/
+          cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic_param.c" drivers/muic/common/
+          # Use the exact stock M52 MUIC header ABI in this isolated candidate overlay.
+          cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic_a52sxq_m52xq.h" include/linux/muic/common/muic_a52sxq_m52xq.h
           # Android switch support is absent in this candidate; factory/switch paths stay disabled.
           sed -i '/^#include <linux\/switch.h>$/d' drivers/muic/common/muic_notifier.c
+          sed -i '/^#include <linux\/switch.h>$/d' drivers/muic/common/muic-core.c
           # With PDIC_NOTIFIER disabled, this destination is unused by __set_noti_cxt_dest().
           sed -i 's/PDIC_NOTIFY_DEV_PDIC/0/g' drivers/muic/common/muic_notifier.c
           cat > drivers/muic/common/Kconfig <<'EOF'
@@ -53,7 +58,8 @@ jobs:
             default n
           EOF
           cat > drivers/muic/common/Makefile <<'EOF'
-          obj-$(CONFIG_MUIC_NOTIFIER) += muic_notifier.o
+          obj-$(CONFIG_MUIC_NOTIFIER) += common_muic.o
+          common_muic-y := muic-core.o muic_notifier.o muic_param.o
           EOF
           sed -i '$i source "drivers/muic/common/Kconfig"' drivers/Kconfig
           echo 'obj-y += muic/common/' >> drivers/Makefile
@@ -154,7 +160,10 @@ jobs:
           test -s out/arch/arm64/boot/Image
           test -s out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
           for object in \
+            drivers/muic/common/common_muic.o \
+            drivers/muic/common/muic-core.o \
             drivers/muic/common/muic_notifier.o \
+            drivers/muic/common/muic_param.o \
             drivers/gpu/drm/panel/panel-samsung-s6e3fc3.o \
             drivers/input/sec_input/stm/stm_i2c.o \
             drivers/input/sec_input/stm/stm_core.o \
@@ -175,7 +184,9 @@ jobs:
             }
             echo "Built required driver object: $object" >> "$GITHUB_STEP_SUMMARY"
           done
+          nm -u out/drivers/muic/common/muic-core.o > "$GITHUB_WORKSPACE/muic-core-undefined-symbols.txt"
           nm -u out/drivers/muic/common/muic_notifier.o > "$GITHUB_WORKSPACE/muic-notifier-undefined-symbols.txt"
+          nm -u out/drivers/muic/common/muic_param.o > "$GITHUB_WORKSPACE/muic-param-undefined-symbols.txt"
           if grep -Eq 'pdic_notifier|manager_notifier|vbus_notifier|muic_pdic' "$GITHUB_WORKSPACE/muic-notifier-undefined-symbols.txt"; then
             echo "Unexpected PDIC/Type-C/VBUS dependency in isolated MUIC notifier object"
             cat "$GITHUB_WORKSPACE/muic-notifier-undefined-symbols.txt"
@@ -195,3 +206,5 @@ jobs:
             m52-driver-readiness.txt
             m52-driver-build-readiness.txt
             muic-notifier-undefined-symbols.txt
+            muic-core-undefined-symbols.txt
+            muic-param-undefined-symbols.txt
