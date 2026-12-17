@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euxo pipefail
           make -j2 O=out ARCH=arm64 LLVM=-18 \
-            Image arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
+            Image qcom/sm7325-samsung-m52xq.dtb
 
       - name: Upload compile-only bring-up outputs
         uses: actions/upload-artifact@v4
