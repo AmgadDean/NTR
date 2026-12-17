@@ -39,7 +39,7 @@ runs:
 
         # Add the two v2.4.0 SuSFS commands missing from the pinned BakaSU revision.
         # Keep the BakaSU commit itself pinned; only extend its kernel-side dispatcher.
-        if [[ "\${SUSFS_ENABLED:-false}" == "true" ]]; then
+        if [[ "$SUSFS_ENABLED" == "true" ]]; then
           python3 - <<'PY'
         from pathlib import Path
 
