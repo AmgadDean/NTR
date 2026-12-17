@@ -47,7 +47,7 @@ jobs:
           cat > drivers/muic/common/Makefile <<'EOF'
           obj-$(CONFIG_MUIC_NOTIFIER) += muic_notifier.o
           EOF
-          sed -i '/^endmenu$/i source "drivers/muic/common/Kconfig"' drivers/Kconfig
+          sed -i '$i source "drivers/muic/common/Kconfig"' drivers/Kconfig
           echo 'obj-y += muic/common/' >> drivers/Makefile
       - name: Prepare enforcing M52 configuration
         working-directory: kernel
