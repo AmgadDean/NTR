@@ -90,6 +90,11 @@ jobs:
           check_driver BATTERY_SAMSUNG drivers/battery/common/sec_battery.c "Samsung SEC battery framework"
           check_driver SENSORS_FINGERPRINT drivers/fingerprint/fingerprint_common.c "Qualcomm fingerprint framework"
           check_driver SENSORS_ET5XX drivers/fingerprint/et5xx-spi.c "ET5xx fingerprint SPI driver"
+          if grep -RqsE "^[[:space:]]*(menu)?config[[:space:]]+MUIC_SM5714([[:space:]]|$)" --include="Kconfig*" .; then
+            echo "SM5714 MUIC: Kconfig declaration exists; driver/runtime compatibility still requires validation" | tee -a "$report"
+          else
+            echo "SM5714 MUIC: unresolved - no MUIC_SM5714 Kconfig/driver implementation in candidate tree" | tee -a "$report"
+          fi
           if [ "$ready" -eq 1 ]; then
             echo "M52_REQUIRED_DRIVERS_READY=true" >> "$GITHUB_OUTPUT"
             echo "M52 driver readiness: required display, touch, battery/charging and fingerprint drivers detected" >> "$GITHUB_STEP_SUMMARY"
