@@ -66,7 +66,8 @@ jobs:
             present=no
             if grep -RqsE "^[[:space:]]*config[[:space:]]+$symbol([[:space:]]|$)" \
               --include='Kconfig*' .; then defined=yes; fi
-            if grep -q "^CONFIG_\${symbol}=y$" out/.config; then enabled=yes; fi
+            config_pattern="CONFIG_${symbol}=y"
+            if grep -Fq "$config_pattern" out/.config; then enabled=yes; fi
             if [ -e "$source_path" ]; then present=yes; fi
             printf '%s: Kconfig=%s final_config=%s source=%s (%s)\n' \
               "$label" "$defined" "$enabled" "$present" "$source_path" | tee -a "$report"
