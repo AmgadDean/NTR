@@ -37,6 +37,75 @@ runs:
         fi
         log_info "Checked out KernelSU revision $(git -C KernelSU rev-parse --short HEAD)"
 
+        # Add the two v2.4.0 SuSFS commands missing from the pinned BakaSU revision.
+        # Keep the BakaSU commit itself pinned; only extend its kernel-side dispatcher.
+        if [[ "\${SUSFS_ENABLED:-false}" == "true" ]]; then
+          python3 - <<'PY'
+        from pathlib import Path
+
+        kconfig_path = Path("KernelSU/kernel/Kconfig")
+        kconfig = kconfig_path.read_text()
+        option = """config KSU_SUSFS_PRIORITY_UID_FILTER
+            bool "Enable SUSFS priority UID filter"
+            depends on KSU_SUSFS
+            default y
+            help
+                Enable the SUSFS priority UID filter used by v2.4.0.
+        """
+        if "config KSU_SUSFS_PRIORITY_UID_FILTER" not in kconfig:
+            kconfig_marker = "\\nendmenu\\n\\nendmenu\\n"
+            if kconfig.count(kconfig_marker) != 1:
+                raise SystemExit("Could not uniquely locate the KernelSU SUSFS Kconfig menu end")
+            kconfig = kconfig.replace(kconfig_marker, "\\n" + option + kconfig_marker, 1)
+            kconfig_path.write_text(kconfig)
+
+        dispatch_path = Path("KernelSU/kernel/supercall/dispatch.c")
+        dispatch = dispatch_path.read_text()
+        include = "#include <linux/susfs.h>"
+        include_marker = "#include <linux/susfs_def.h>"
+        if include not in dispatch:
+            if dispatch.count(include_marker) != 1:
+                raise SystemExit("Could not uniquely locate BakaSU's susfs_def.h include")
+            dispatch = dispatch.replace(include_marker, include_marker + "\\n" + include, 1)
+
+        path_case = """    case CMD_SUSFS_ADD_SUS_PATH_LOOP: {
+                susfs_add_sus_path_loop(arg);
+                return 0;
+            }
+        #endif //#ifdef CONFIG_KSU_SUSFS_SUS_PATH"""
+        path_case_new = """    case CMD_SUSFS_ADD_SUS_PATH_LOOP: {
+                susfs_add_sus_path_loop(arg);
+                return 0;
+            }
+            case CMD_SUSFS_SET_SUS_PATH_UID_FILTER: {
+                susfs_set_sus_path_uid_filter(arg);
+                return 0;
+            }
+        #endif //#ifdef CONFIG_KSU_SUSFS_SUS_PATH"""
+        if "CMD_SUSFS_SET_SUS_PATH_UID_FILTER" not in dispatch:
+            if dispatch.count(path_case) != 1:
+                raise SystemExit("Could not uniquely locate BakaSU's SUS_PATH dispatch block")
+            dispatch = dispatch.replace(path_case, path_case_new, 1)
+
+        priority_case = """#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+            case CMD_SUSFS_SET_PRIORITY_UID_FILTER: {
+                susfs_set_priority_uid_filter(arg);
+                return 0;
+            }
+        #endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+
+            case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING: {"""
+        if "CMD_SUSFS_SET_PRIORITY_UID_FILTER" not in dispatch:
+            priority_marker = "    case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING: {"
+            if dispatch.count(priority_marker) != 1:
+                raise SystemExit("Could not uniquely locate BakaSU's AVC logging dispatch case")
+            dispatch = dispatch.replace(priority_marker, priority_case, 1)
+
+        dispatch_path.write_text(dispatch)
+        print("Added SuSFS v2.4.0 BakaSU dispatch and Kconfig compatibility.")
+        PY
+        fi
+
         # BakaSU's sucompat.c already has a version-guarded pgtable include:
         # Linux >= 5.8 uses linux/pgtable.h; Linux 5.4 uses asm/pgtable.h.
         # Do not rewrite it: preserving the upstream conditional is safest.
