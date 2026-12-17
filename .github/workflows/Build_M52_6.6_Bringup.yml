@@ -94,6 +94,7 @@ jobs:
               echo "Compile-only success does not establish working M52 display or touch."
               cat "$report"
             } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
       - name: Compile kernel image and M52 device tree
         working-directory: kernel
@@ -101,6 +102,21 @@ jobs:
           set -euxo pipefail
           make -j2 O=out ARCH=arm64 LLVM=-18 \
             Image qcom/sm7325-samsung-m52xq.dtb
+          test -s out/arch/arm64/boot/Image
+          test -s out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
+          for object in \
+            drivers/gpu/drm/panel/panel-samsung-s6e3fc3.o \
+            drivers/input/sec_input/stm/stm_i2c.o \
+            drivers/input/sec_input/stm/stm_core.o \
+            drivers/input/sec_input/synaptics/synaptics_core.o; do
+            test -s "out/$object" || {
+              echo "Required M52 driver object missing: $object"
+              exit 1
+            }
+            echo "Built required driver object: $object" >> "$GITHUB_STEP_SUMMARY"
+          done
+          cp out/.config out/config.final.txt
+          echo "Required M52 driver objects: compiled" > "$GITHUB_WORKSPACE/m52-driver-build-readiness.txt"
       - name: Upload compile-only bring-up outputs
         uses: actions/upload-artifact@v4
         with:
@@ -109,5 +125,6 @@ jobs:
           path: |
             kernel/out/arch/arm64/boot/Image
             kernel/out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
-            kernel/out/.config
+            kernel/out/config.final.txt
             m52-driver-readiness.txt
+            m52-driver-build-readiness.txt
