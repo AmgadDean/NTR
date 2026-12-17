@@ -220,3 +220,17 @@ Run #40 then passed the full compile step, generated the Linux 6.6.144 arm64 ker
 The readiness report still marks SM5714 MUIC unresolved: the candidate tree has no `MUIC_SM5714` driver/Kconfig implementation. This test only compiles the common MUIC providers against a temporary stock-M52 header overlay; it does not integrate those providers into the candidate source repository, validate the SM5714 MUIC register/IRQ path, enable PDIC/Type-C/VBUS event providers, or prove cable detection/AFC/charging behavior. The artifact is compile-only and is not a flashable kernel package. Preserve enforcing SELinux and do not flash it.
 
 **Next gate:** finish the exact SM5714 MUIC dependency/ABI audit against the stock M52 implementation and the candidate's 6.6 MUIC, PDIC, Type-C, VBUS, battery and MFD APIs. Only after that review should the hardware driver be staged as another disabled-by-default compile experiment. Keep the known-good 5.4 branches unchanged.
+
+
+### SM5714 MUIC hardware-driver dependency audit: source found, runtime integration blocked
+
+The stock SM7325/M52 implementation was re-opened from `JingMatrix/samsung_sm7325` and its three source files plus Kconfig/Makefile were inspected. This confirms that the missing hardware layer is not a single self-contained I2C driver:
+
+- `sm5714-muic.c` is the primary MUIC detector/switch driver. It depends on the common MUIC ABI and notifier, SM5714 MFD register/core APIs, the MUIC platform-data/header contract, optional Samsung battery charging helpers, optional PDIC and VBUS notifier APIs, and Samsung parameter/factory interfaces. It also includes the Android `linux/switch.h` interface and legacy Samsung sysfs/platform behavior.
+- `sm5714-muic-afc.c` implements AFC/QC voltage negotiation and depends on the primary driver's shared data and register helpers, Samsung charger power-supply properties, common MUIC notifier, and SM5714 register definitions. This is charging-control code, not safe to enable based on compilation alone.
+- `sm5714-muic-pdic.c` adds Samsung PDIC or Type-C manager notifier integration, battery notifier / SEC PD interfaces, water detection and role/cable event handling. The candidate currently lacks the complete provider chain previously identified.
+- Stock Kconfig only gates `MUIC_SM5714` on `USE_MUIC`; that dependency is too weak for this candidate until the missing interfaces and feature guards are reconciled. Stock Makefile builds the main and AFC objects together and conditionally adds the PDIC companion when `MUIC_SUPPORT_PDIC` is enabled.
+
+The compile-only common-provider success does not close these hardware dependencies. In particular, do not enable `MUIC_SM5714`, `MUIC_SUPPORT_PDIC`, AFC/QC operation, or charger behavior in the M52 config. The candidate's missing Android switch interface, missing provider implementations and unverified differences in the M52 MUIC public ABI remain blockers. Before staging even a disabled-by-default hardware-driver compile target, compare the full stock `sm5714-muic.h` and register headers against the candidate, enumerate all external symbols in the three source files, map each to a real candidate provider, and identify 6.6 API changes. Any first compile test must use an isolated overlay and must not enable the driver in the device configuration.
+
+This is an audit result only; no SM5714 MUIC hardware source has been added to the candidate or NTR kernel tree, and no device behavior is validated.
