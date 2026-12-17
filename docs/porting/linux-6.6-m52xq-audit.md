@@ -1,6 +1,6 @@
 # Linux 6.6 M52xq port audit
 
-Status: compile-only Linux 6.6 bring-up passes, but the candidate does not yet contain the Samsung M52 touchscreen/display driver stack. Hardware and One UI compatibility remain unproven. No bootable artifact exists.
+Status: compile-only Linux 6.6 bring-up has verified several M52 display, touchscreen, SM5714 charging/battery and fingerprint objects. The candidate still has unresolved Novatek touch and SM5714 MUIC integration; battery calibration and hardware/One UI compatibility remain unproven. No bootable artifact exists.
 
 ## Target
 
@@ -28,7 +28,7 @@ The candidate contains M52-specific DTS and config paths, but compiling the kern
 - Result: kernel Image and M52 DTB compile steps succeeded; compile-only artifact uploaded.
 - This is not a flashable package and has not been booted on hardware.
 
-## Revised driver audit (run #11)
+## Revised driver audit (run #11 and follow-up source review)
 
 The stricter CI run at https://github.com/AmgadDean/NTR/actions/runs/50000763152 now verifies the generated configuration and confirms the required object files exist after compilation.
 
@@ -52,12 +52,22 @@ The M52 DTS includes Siliconmitus SM5714 charger and fuel-gauge nodes, Samsung S
 - `CONFIG_BATTERY_SAMSUNG=y` was merged. Samsung SEC battery core, DT, sysfs, thermal, vote, ADC, CISD and time-to-full objects compiled.
 - `CONFIG_SENSORS_FINGERPRINT=y` and `CONFIG_SENSORS_ET5XX=y` were merged. The Qualcomm fingerprint common framework and ET5xx SPI/data-transfer objects compiled. The DTS compatible `etspi,et5xx` matches the ET5xx driver's OF table.
 
-This advances these components to **compile-verified**, not runtime-verified. The SM5714 MFD compatible matches `siliconmitus,sm5714mfd`; the charger, fuel-gauge and SEC battery OF compatibles match the M52 DTS nodes. Battery table values, charging policy, IRQ handling, thermal behavior, fingerprint SPI/regulator/GPIO behavior, Samsung vendor interfaces and real charging/fingerprint operation still require device validation. CI should assert these symbols and objects on every future bring-up run.
+This advances these components to **compile-verified**, not runtime-verified. The SM5714 MFD compatible matches `siliconmitus,sm5714mfd`; the charger, fuel-gauge and SEC battery OF compatibles match the M52 DTS nodes. The M52 sec_battery.h selects sec_battery_a52sxq_m52xq.h unless the unrelated CONFIG_SEC_A73XQ_PROJECT is set; the M52 config selects CONFIG_SEC_M52XQ_PROJECT, not A73XQ. The non-A73XQ Makefile path builds the root M52 SEC battery sources. The M52 DTS advertises a 5000 mAh capacity and includes SM5714 fuel-gauge calibration tables, but those values and tables have not been compared with the exact M52 stock firmware/device calibration. Do not alter or infer safe charging limits from compile results. Battery table values, charging policy, IRQ handling, thermal behavior, fingerprint SPI/regulator/GPIO behavior, Samsung vendor interfaces and real charging/fingerprint operation still require device validation. CI should assert these symbols and objects on every future bring-up run.
+
+### SM5714 MUIC integration is unresolved
+
+The SM5714 MFD source conditionally adds an sm5714-muic child only under CONFIG_MUIC_SM5714. The candidate tree has no SM5714 MUIC driver source or matching Kconfig/Makefile entry, and the M52 vendor config does not enable that symbol. The M52 SEC battery header and battery logic contain MUIC notifier integration, but that notifier API alone does not provide an SM5714 MUIC implementation. Do not add a guessed Kconfig symbol or enable a different vendor MUIC driver without proving its chip/bus/protocol compatibility. Treat wired cable classification, AFC/accessory detection and MUIC-mediated charger coordination as unresolved until the matching M52 implementation or a verified Type-C/PD path is identified.
+
+The M52 DTS currently declares the SM5714 charger and fuel-gauge child nodes and an I2C MFD node with compatible siliconmitus,sm5714mfd. The charger and fuel-gauge drivers are present and compile-verified, but that does not validate interrupt routing, cable classification, charging policy or physical charging behavior.
+
+### Follow-up CI finding
+
+Run #15 (https://github.com/AmgadDean/NTR/actions/runs/50090383686) stopped in the readiness audit before compilation because its Kconfig grep recognized config but not menuconfig. The Qualcomm fingerprint symbol is declared using menuconfig, so this was a checker false negative, not evidence that the driver is absent. The workflow check has now been corrected to recognize both declaration forms; a new run is required to validate the fix and recompile the driver objects.
 
 ### Remaining risks
 
 1. The candidate is based on a Qualcomm SM8750/LineageOS tree. Samsung One UI vendor module ABI, required Samsung hooks/interfaces, boot/vendor_boot/dtbo layout, firmware loading and userspace expectations remain unaudited.
-2. Device-tree compilation does not establish runtime correctness of regulators, GPIOs, interrupts, clocks, firmware names or peripheral sequencing.
+2. Device-tree compilation does not establish runtime correctness of regulators, GPIOs, interrupts, clocks, firmware names or peripheral sequencing. SM5714 MUIC/cable-detection support remains missing or unverified, and the M52 battery calibration data has not been validated against stock firmware.
 3. Strict SELinux is enforced in the compile-only workflow; preserve this in all future work.
 4. The successful compile-only artifact is not a flashable or boot-tested kernel.
 
