@@ -40,8 +40,9 @@ on:
         description: "KernelSU-Next branch"
         required: false
         type: choice
-        default: "legacy"
+        default: "dev"
         options:
+          - dev
           - legacy
           - main
           - next
