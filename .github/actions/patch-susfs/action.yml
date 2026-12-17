@@ -1,5 +1,5 @@
 name: SuSFS integration
-description: Apply SuSFS kernel integration.
+description: Apply SuSFS kernel integration without replacing the selected KernelSU fork.
 runs:
   using: composite
   steps:
@@ -9,7 +9,7 @@ runs:
         set -euo pipefail
         source "$GITHUB_WORKSPACE/.github/lib/common.sh"
         cd "$GITHUB_WORKSPACE"
-        require_vars SUSFS_PATCH_URL RESUKISU_SETUP_URL DEFCONFIG
+        require_vars SUSFS_PATCH_URL DEFCONFIG
 
         patch_file="$(mktemp "$(nova_tmp)/susfs-patch.XXXXXX")"
         fetch "$SUSFS_PATCH_URL" "$patch_file"
@@ -61,8 +61,8 @@ runs:
         print("Applied SUSFS uname hook while preserving the existing custom uname override.")
         PY
 
-        run_remote_script "$RESUKISU_SETUP_URL"
-
+        # KernelSU is already integrated by setup-ksu. Running a second
+        # fork's setup script here would replace the selected, pinned fork.
         for option in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_KSU_SUSFS_SPOOF_UNAME; do
           scripts/config --file "arch/arm64/configs/$DEFCONFIG" --enable "$option"
         done
