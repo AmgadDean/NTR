@@ -239,7 +239,8 @@ runs:
             link_path.write_text(link)
 
         susfs = Path("fs/susfs.c")
-        if not susfs.exists() or '#define SUSFS_VERSION "v2.4.0"' not in susfs.read_text():
+        susfs_header = Path("include/linux/susfs.h")
+        if not susfs.exists() or not susfs_header.exists() or '#define SUSFS_VERSION "v2.4.0"' not in susfs_header.read_text():
             raise SystemExit("The applied kernel patch does not contain the expected SuSFS v2.4.0 core")
 
         expected_rejects = {
