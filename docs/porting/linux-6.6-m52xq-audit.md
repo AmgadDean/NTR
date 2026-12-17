@@ -160,3 +160,8 @@ The exact M52 stock `drivers/muic/common/muic_notifier.c` (blob SHA `d190154f1fc
 The branch-specific compile-only workflow now overlays that single source into the pinned candidate, adds a minimal temporary Kconfig/Makefile target for `USE_MUIC` and `MUIC_NOTIFIER`, and requests only the notifier provider. The optional PDIC notifier, non-MCU PDIC chain, pogo, factory switch and MUIC sysfs features are explicitly disabled for this first compile. The workflow also checks the notifier object and exports its undefined-symbol list as an artifact, rejecting unexpected PDIC/Type-C/VBUS notifier references.
 
 This is a compile experiment only: the source is not yet integrated into the candidate repository, no MUIC core or SM5714 driver is included, and no device configuration or runtime event path is enabled. The first CI result must be reviewed for compile errors and symbol dependencies before any further provider is ported. The compile workflow is not a flashable build.
+
+
+### Optional Android switch header compatibility finding
+
+The pinned 6.6 candidate does not contain `include/linux/switch.h`, while the stock MUIC notifier includes it unconditionally. In this first isolated compile overlay, all Android switch/factory paths are explicitly disabled, so the workflow now removes only that unused include from the temporary staged copy before compilation. The canonical stock source under `porting/linux-6.6/muic/muic_notifier.c` remains unchanged. This is a narrow compile-test adaptation, not an implementation of Android switch support; switch/factory integration remains out of scope and unresolved.
