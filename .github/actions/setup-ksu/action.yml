@@ -23,7 +23,7 @@ runs:
         # Linux 5.4 has no generic linux/pgtable.h; mm.h supplies the
         # page-table declarations for this kernel generation.
         if grep -q '^VERSION = 5$' Makefile && grep -q '^PATCHLEVEL = 4$' Makefile; then
-          python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); s=p.read_text(); needle="#include <linux/pgtable.h>\\n"; n=s.count(needle); assert n == 1, f"Expected exactly one {needle.strip()} in {p}, found {n}"; p.write_text(s.replace(needle, "", 1)); print(f"Removed Linux 5.4-incompatible pgtable include: {p}")' KernelSU/kernel/feature/sucompat.c
+          python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); s=p.read_text(); needle="#include <linux/pgtable.h>\n"; n=s.count(needle); assert n == 1, f"Expected exactly one {needle.strip()} in {p}, found {n}"; p.write_text(s.replace(needle, "", 1)); print(f"Removed Linux 5.4-incompatible pgtable include: {p}")' KernelSU/kernel/feature/sucompat.c
         fi
 
         log_ok "KernelSU integration finished"
