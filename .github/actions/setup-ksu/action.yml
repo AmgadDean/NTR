@@ -19,8 +19,22 @@ runs:
         # Replace the temporary upstream integration with the selected fork.
         rm -rf KernelSU
         git clone --filter=blob:none --no-checkout "$KSU_REPO" KernelSU
-        git -C KernelSU fetch --depth=1 origin "$KSU_BRANCH"
-        git -C KernelSU checkout --detach FETCH_HEAD
+        if [[ "$KSU_BRANCH" =~ ^[0-9a-fA-F]{40}$ ]]; then
+          # A raw commit SHA is not an advertised branch name. Fetch repository
+          # refs, then resolve the requested commit from the fetched history.
+          git -C KernelSU fetch --filter=blob:none origin \
+            '+refs/heads/*:refs/remotes/origin/*' \
+            '+refs/tags/*:refs/tags/*'
+          if ! git -C KernelSU cat-file -e "$KSU_BRANCH^{commit}" 2>/dev/null; then
+            log_error "KernelSU commit $KSU_BRANCH is not reachable from fetched branches or tags"
+            exit 1
+          fi
+          git -C KernelSU checkout --detach "$KSU_BRANCH"
+        else
+          # Branch and tag names can be fetched directly as shallow refs.
+          git -C KernelSU fetch --depth=1 origin "$KSU_BRANCH"
+          git -C KernelSU checkout --detach FETCH_HEAD
+        fi
         log_info "Checked out KernelSU revision $(git -C KernelSU rev-parse --short HEAD)"
 
         # Linux 5.4 uses asm/pgtable.h through the version-guarded include.
