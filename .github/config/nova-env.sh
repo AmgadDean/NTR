@@ -17,6 +17,7 @@ CLANG_URL="https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/
 # ── External tool / patch sources ────────────────────────
 AVBTOOL_URL="https://android.googlesource.com/platform/external/avb/+/refs/heads/main/avbtool.py?format=TEXT"
 KSU_SETUP_URL="https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh"
+BAKASU_REPO="https://github.com/Baka-SU/BakaSU.git"
 NOMOUNT_SETUP_URL="https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh"
 SUSFS_PATCH_URL="https://raw.githubusercontent.com/OmarAlsmehan/Random-stuff/refs/heads/main/0001-Import-de-inlined-hooks-SUSFS-v2.3.0.patch"
 RESUKISU_SETUP_URL="https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh"
