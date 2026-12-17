@@ -30,7 +30,7 @@ The candidate contains M52-specific DTS and config paths, but compiling the kern
 
 ## Revised driver audit (run #11 and follow-up source review)
 
-The stricter CI run at https://github.com/AmgadDean/NTR/actions/runs/50000763152 now verifies the generated configuration and confirms the required object files exist after compilation.
+The stricter CI run at https://github.com/AmgadDean/NTR/actions/runs/50000763152 and follow-up run #20 at https://github.com/AmgadDean/NTR/actions/runs/50102563074 verify the generated configuration and confirm the required object files exist after compilation. Run #20 completed successfully on commit `589148f2fd7a54bad25d4616740f2ac392c8f37e` and uploaded compile-only artifact `m52xq-linux-6.6-compile-only` (SHA-256 `865d5d59c9cc9f8ba783e3a6ce17ca0413d984be7fdda1ee511d394bfc487961`).
 
 ### Confirmed compile coverage
 
@@ -67,13 +67,17 @@ The stock Kconfig defines `MUIC_SM5714` depending on Samsung's `USE_MUIC`; the M
 
 The reference driver is not a standalone drop-in. Its includes and call paths depend on Samsung MUIC common/notifier APIs, PDIC notifier or Type-C manager notifier, VBUS notifier, Samsung SEC battery/charging helpers, MFD SM5714 register interfaces, and optional factory/USB notification integrations. The PDIC companion also uses Samsung-specific notification structures and cable/role/water handling. These dependencies must be mapped against the 6.6 candidate before importing code. In particular, confirm that the candidate's MUIC common implementation, notifier providers, PDIC notifier ABI, Type-C manager, VBUS notifier, and Samsung battery APIs match the M52 stock interfaces.
 
-The stock M52 tree also confirms that MUIC common is a separate required subsystem, not just a header dependency. Its `drivers/muic/common/Kconfig` defines `USE_MUIC`, `MUIC_NOTIFIER`, `MUIC_HV` and `MUIC_SUPPORT_PDIC`; its Makefile builds `muic-core.o`, `muic_notifier.o` and `muic_param.o`. The stock `drivers/Kconfig` explicitly sources both `drivers/muic/common/Kconfig` and `drivers/muic/sm/sm5714/Kconfig`, while `drivers/Makefile` descends into `muic/common/`. The 6.6 candidate has M52-selected MUIC headers under `include/linux/muic/common/`, but the corresponding `drivers/muic/common` and `drivers/muic/sm/sm5714` source/Kconfig/Makefile integration is absent. Candidate code search also found no implementations of `muic_notifier_register`, `manager_notifier_register`, or `muic_set_hiccup_mode`. This is a broader missing Samsung MUIC subsystem, not merely one missing SM5714 child driver.
+The stock M52 tree also confirms that MUIC common is a separate required subsystem, not just a header dependency. Its `drivers/muic/common/Kconfig` defines `USE_MUIC`, `MUIC_NOTIFIER`, `MUIC_HV` and `MUIC_SUPPORT_PDIC`; its Makefile builds `muic-core.o`, `muic_notifier.o` and `muic_param.o`. The stock `drivers/Kconfig` explicitly sources both `drivers/muic/common/Kconfig` and `drivers/muic/sm/sm5714/Kconfig`, while `drivers/Makefile` descends into `muic/common/`. The 6.6 candidate has M52-selected MUIC headers under `include/linux/muic/common/` and the SM5714 MUIC register header under `include/linux/muic/sm/sm5714/`, but the corresponding `drivers/muic/common` and `drivers/muic/sm/sm5714` source/Kconfig/Makefile integration is absent. The candidate also has the PDIC notifier and Type-C manager public headers, but their Samsung notifier provider source files and VBUS notifier implementation are absent at the stock paths. Candidate code search found no implementations of `muic_notifier_register`, `manager_notifier_register`, or `muic_set_hiccup_mode`. This is a broader missing Samsung MUIC subsystem, not merely one missing SM5714 child driver.
 
 The M52 stock reference further shows optional dependencies that must be gated or ported deliberately: `CONFIG_MUIC_SUPPORT_PDIC`, `CONFIG_USB_TYPEC_MANAGER_NOTIFIER`, `CONFIG_IF_CB_MANAGER`, `CONFIG_VBUS_NOTIFIER`, `CONFIG_MUIC_NOTIFIER`, `CONFIG_BATTERY_SAMSUNG`, `CONFIG_SEC_FACTORY`, `CONFIG_USB_EXTERNAL_NOTIFY`, and Samsung-specific `sec_param`/factory interfaces. Porting only the three SM5714 files without their common provider and matching notifier ABI would leave unresolved symbols or, worse, mismatched runtime event semantics.
 
 **Status:** exact chip-specific source found; no driver code has been copied or enabled in the 6.6 branch yet. Do not enable `CONFIG_MUIC_SM5714` until the dependency/API port compiles and the MFD child probe path is validated. Wired cable classification, AFC/QC behavior, accessory detection, PDIC role/water handling, and MUIC-mediated charger coordination remain runtime-unverified.
 
 The M52 DTS declares the SM5714 charger and fuel-gauge child nodes and an I2C MFD node with compatible `siliconmitus,sm5714mfd`. The charger and fuel-gauge drivers are compile-verified, but that does not validate interrupt routing, MUIC operation, charging policy or physical charging behavior.
+
+### Run #20 validation update
+
+Run #20 completed successfully: the enforcing configuration, M52 driver readiness checks, kernel Image, M52 DTB and required display/touch/SM5714 charger-fuel-gauge/SEC battery/fingerprint object assertions all passed. The MUIC diagnostic intentionally remains unresolved because the candidate does not contain the Samsung MUIC provider/driver implementation. Artifact SHA-256: `865d5d59c9cc9f8ba783e3a6ce17ca0413d984be7fdda1ee511d394bfc487961`. This is compile-only evidence; no bootable package or hardware validation resulted.
 
 ### Follow-up CI finding
 
