@@ -9,22 +9,32 @@ runs:
         set -euo pipefail
         source "$GITHUB_WORKSPACE/.github/lib/common.sh"
         cd "$GITHUB_WORKSPACE"
-        require_vars KSU_SETUP_URL KSU_REPO KSU_BRANCH
-
-        log_info "KernelSU: $KSU_REPO ($KSU_BRANCH)"
+        require_vars KSU_FLAVOR
 
         rm -rf KernelSU
-        run_remote_script "$KSU_SETUP_URL"
-
-        # the setup script links drivers/ to ./KernelSU; swap its checkout for the fork
-        rm -rf KernelSU
-        git clone --depth=1 --filter=blob:none --single-branch -b "$KSU_BRANCH" "$KSU_REPO" KernelSU
-
-        # Linux 5.4 has no generic linux/pgtable.h; mm.h supplies the
-        # page-table declarations for this kernel generation.
-        if grep -q '^VERSION = 5$' Makefile && grep -q '^PATCHLEVEL = 4$' Makefile; then
-          python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); s=p.read_text(); needle="#include <linux/pgtable.h>\n"; n=s.count(needle); assert n == 1, f"Expected exactly one {needle.strip()} in {p}, found {n}"; p.write_text(s.replace(needle, "", 1)); print(f"Removed Linux 5.4-incompatible pgtable include: {p}")' KernelSU/kernel/feature/sucompat.c
+        if [[ "$KSU_FLAVOR" == "bakasu" ]]; then
+          require_vars BAKASU_REPO BAKASU_BRANCH
+          log_info "BakaSU: $BAKASU_REPO ($BAKASU_BRANCH)"
+          git clone --depth=1 --filter=blob:none --single-branch -b "$BAKASU_BRANCH" "$BAKASU_REPO" KernelSU
+          DRIVER_DIR="$GITHUB_WORKSPACE/drivers"
+          [[ -d "$DRIVER_DIR" ]] || die "BakaSU integration: drivers/ directory not found"
+          ln -sfn "$(realpath --relative-to="$DRIVER_DIR" "$GITHUB_WORKSPACE/KernelSU/kernel")" "$DRIVER_DIR/kernelsu"
+          grep -q 'obj-$(CONFIG_KSU) += kernelsu/' "$DRIVER_DIR/Makefile" || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$DRIVER_DIR/Makefile"
+          grep -q 'drivers/kernelsu/Kconfig' "$DRIVER_DIR/Kconfig" || sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' "$DRIVER_DIR/Kconfig"
+        elif [[ "$KSU_FLAVOR" == "kernelsu-next" ]]; then
+          require_vars KSU_SETUP_URL KSU_REPO KSU_BRANCH
+          log_info "KernelSU-Next: $KSU_REPO ($KSU_BRANCH)"
+          run_remote_script "$KSU_SETUP_URL"
+          rm -rf KernelSU
+          git clone --depth=1 --filter=blob:none --single-branch -b "$KSU_BRANCH" "$KSU_REPO" KernelSU
+          if grep -q '^VERSION = 5
+ Makefile && grep -q '^PATCHLEVEL = 4
+ Makefile; then
+            python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); s=p.read_text(); needle="#include <linux/pgtable.h>\\n"; n=s.count(needle); assert n == 1, f"Expected exactly one {needle.strip()} in {p}, found {n}"; p.write_text(s.replace(needle, "", 1)); print(f"Removed Linux 5.4-incompatible pgtable include: {p}")' KernelSU/kernel/feature/sucompat.c
+          fi
+        else
+          die "Unsupported KSU_FLAVOR: $KSU_FLAVOR"
         fi
 
-        log_ok "KernelSU integration finished"
+        log_ok "$KSU_FLAVOR integration finished"
         log_info "This step intentionally does not run make."
