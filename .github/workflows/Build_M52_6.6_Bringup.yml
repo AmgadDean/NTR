@@ -32,6 +32,10 @@ jobs:
           set -euxo pipefail
           grep -v '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=' \
             arch/arm64/configs/vendor/m52xq.config > /tmp/m52xq-enforcing.config
+          cat >> /tmp/m52xq-enforcing.config <<'EOF'
+          CONFIG_INPUT=y
+          CONFIG_I2C=y
+          EOF
           make O=out ARCH=arm64 LLVM=-18 gki_defconfig
           scripts/kconfig/merge_config.sh -m -O out out/.config \
             /tmp/m52xq-enforcing.config
@@ -75,8 +79,10 @@ jobs:
               ready=0
             fi
           }
-          check_driver DRM_PANEL_SAMSUNG_S6E3HAB drivers/gpu/drm/panel "M52 S6E3HAB display panel"
+          check_driver DRM_PANEL_SAMSUNG_S6E3FC3 drivers/gpu/drm/panel "M52 S6E3HAB/AMB667AN01 panel (shared FC3 driver)"
           check_driver TOUCHSCREEN_STM drivers/input/sec_input/stm "Samsung STM touchscreen"
+          check_driver INPUT_SEC_INPUT drivers/input/sec_input/sec_input.h "Samsung SEC input framework"
+          check_driver I2C drivers/i2c "I2C core prerequisite"
           check_driver TOUCHSCREEN_SYNAPTICS drivers/input/sec_input/synaptics "Samsung Synaptics touchscreen"
           if [ "$ready" -eq 1 ]; then
             echo "M52_REQUIRED_DRIVERS_READY=true" >> "$GITHUB_OUTPUT"
