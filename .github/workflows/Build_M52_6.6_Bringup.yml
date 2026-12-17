@@ -39,6 +39,8 @@ jobs:
           cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic_notifier.c" drivers/muic/common/
           # Android switch support is absent in this candidate; factory/switch paths stay disabled.
           sed -i '/^#include <linux\/switch.h>$/d' drivers/muic/common/muic_notifier.c
+          # With PDIC_NOTIFIER disabled, this destination is unused by __set_noti_cxt_dest().
+          sed -i 's/PDIC_NOTIFY_DEV_PDIC/0/g' drivers/muic/common/muic_notifier.c
           cat > drivers/muic/common/Kconfig <<'EOF'
           config USE_MUIC
             bool "Samsung MUIC framework"
