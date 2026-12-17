@@ -1,6 +1,9 @@
 name: 🔥 NovaKernel Kernel Build
 
 on:
+  push:
+    branches:
+      - upgrade/susfs-v2.4.0-m52-5.4
   workflow_dispatch:
     inputs:
       variant:
@@ -98,17 +101,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: nova-build-${{ github.ref }}-${{ github.event.inputs.variant }}
+  group: nova-build-${{ github.ref }}-${{ github.event.inputs.variant || 'm52xq' }}
   cancel-in-progress: true
 
 env:
-  KERNELSU_ENABLED: ${{ github.event.inputs.kernelsu }}
-  SUSFS_ENABLED: ${{ github.event.inputs.SuSFS }}
-  NOMOUNT_ENABLED: ${{ github.event.inputs.nomount }}
-  KSU_REPO: ${{ github.event.inputs.ksu_repo }}
-  KSU_BRANCH: ${{ github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch }}
-  HOOK_TYPE: ${{ github.event.inputs.hook_type }}
-  LTO_MODE: ${{ github.event.inputs.lto }}
+  KERNELSU_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.kernelsu }}
+  SUSFS_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.SuSFS }}
+  NOMOUNT_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.nomount }}
+  KSU_REPO: ${{ github.event_name == 'push' && 'https://github.com/Baka-SU/BakaSU.git' || github.event.inputs.ksu_repo }}
+  KSU_BRANCH: ${{ github.event_name == 'push' && '0f330d02033016587a54b6245efffd66548ba5ef' || (github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch) }}
+  HOOK_TYPE: ${{ github.event_name == 'push' && 'inline' || github.event.inputs.hook_type }}
+  LTO_MODE: ${{ github.event_name == 'push' && 'default' || github.event.inputs.lto }}
 
 jobs:
   build:
@@ -117,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ github.event.inputs.variant == 'all' && fromJSON('["a73xq","a52sxq","m52xq"]') || fromJSON(format('["{0}"]', github.event.inputs.variant)) }}
+        device: ${{ github.event_name == 'push' && fromJSON('["m52xq"]') || (github.event.inputs.variant == 'all' && fromJSON('["a73xq","a52sxq","m52xq"]') || fromJSON(format('["{0}"]', github.event.inputs.variant))) }}
 
     env:
       VARIANT: ${{ matrix.device }}
