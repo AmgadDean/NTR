@@ -124,23 +124,29 @@ edit("fs/stat.c",
 #endif /* __ARCH_WANT_STAT64 || __ARCH_WANT_COMPAT_STAT64 */""", "ksu_handle_stat64")
 
 edit("fs/stat.c",
-"""\tif (!error)
+"""SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)
+{
+\tstruct kstat stat;
+\tint error = vfs_fstat(fd, &stat);
+
+\tif (!error)
 \t\terror = cp_new_stat64(&stat, statbuf);
 
 \treturn error;
-}
+}""",
+"""SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)
+{
+\tstruct kstat stat;
+\tint error = vfs_fstat(fd, &stat);
 
-SYSCALL_DEFINE2(lstat64""",
-"""\tif (!error)
+\tif (!error)
 \t\terror = cp_new_stat64(&stat, statbuf);
 #ifdef CONFIG_KSU_MANUAL_HOOK
 \tksu_handle_fstat64_ret(&fd, &statbuf);
 #endif
 
 \treturn error;
-}
-
-SYSCALL_DEFINE2(lstat64""", "ksu_handle_fstat64_ret(&fd")
+}""", "ksu_handle_fstat64_ret(&fd")
 
 # faccessat hook.
 edit("fs/open.c",
