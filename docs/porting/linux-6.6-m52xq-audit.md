@@ -45,3 +45,6 @@ This is a more relevant starting point than attempting to change the existing 5.
 ## Safety rule
 
 This branch is experimental. The known-good 5.4.302 kernel and tested SuSFS v2.4.0 branch remain independent rollback options. No experimental build is approved for device flashing by this audit.
+
+
+CI: the compile-only workflow is wired to this branch for the first enforcing build.
