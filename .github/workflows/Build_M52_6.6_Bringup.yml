@@ -1,5 +1,4 @@
 name: "M52xq Linux 6.6 bring-up (compile only)"
-
 on:
   push:
     branches:
@@ -8,10 +7,8 @@ on:
       - .github/workflows/Build_M52_6.6_Bringup.yml
       - docs/porting/linux-6.6-m52xq-audit.md
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -20,8 +17,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential clang-18 flex             libelf-dev libssl-dev lld-18 llvm-18 pahole python3             rsync
-
+          sudo apt-get install -y bc bison build-essential clang-18 flex \
+            libelf-dev libssl-dev lld-18 llvm-18 pahole python3 rsync
       - name: Checkout audited SM7325 6.6 source
         uses: actions/checkout@v4
         with:
@@ -29,47 +26,74 @@ jobs:
           ref: b678a42d44e2d575b7fab550ba3d8bd04092c61f
           path: kernel
           fetch-depth: 1
-
       - name: Prepare enforcing M52 configuration
         working-directory: kernel
         run: |
           set -euxo pipefail
-
-          # Do not inherit the candidate's permissive SELinux setting.
           grep -v '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=' \
             arch/arm64/configs/vendor/m52xq.config > /tmp/m52xq-enforcing.config
-
           make O=out ARCH=arm64 LLVM=-18 gki_defconfig
           scripts/kconfig/merge_config.sh -m -O out out/.config \
             /tmp/m52xq-enforcing.config
           scripts/config --file out/.config --disable SECURITY_SELINUX_ALWAYS_PERMISSIVE
           make O=out ARCH=arm64 LLVM=-18 olddefconfig
-
           if grep -q '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y' out/.config; then
             echo "Refusing to build with always-permissive SELinux"
             exit 1
           fi
-
-          # Replace permissive boot arguments in the M52 common DTS.
           sed -i \
             's/androidboot.selinux=permissive enforcing=0/androidboot.selinux=enforcing enforcing=1/' \
             arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi
-
           if grep -Eq 'androidboot.selinux=permissive|enforcing=0' \
             arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi; then
             echo "Refusing to build with permissive SELinux boot arguments"
             exit 1
           fi
-
           grep -E 'CONFIG_(ARCH_YUPIK|SEC_M52XQ_PROJECT|MACH_M52XQ_EUR_OPEN)=' out/.config || true
-
+      - name: Audit required M52 driver readiness
+        working-directory: kernel
+        run: |
+          set -u
+          report="$GITHUB_WORKSPACE/m52-driver-readiness.txt"
+          : > "$report"
+          ready=1
+          check_driver() {
+            symbol="$1"
+            source_path="$2"
+            label="$3"
+            defined=no
+            enabled=no
+            present=no
+            if grep -RqsE "^[[:space:]]*config[[:space:]]+$symbol([[:space:]]|$)" \
+              --include='Kconfig*' .; then defined=yes; fi
+            if grep -q "^CONFIG_\${symbol}=y$" out/.config; then enabled=yes; fi
+            if [ -e "$source_path" ]; then present=yes; fi
+            printf '%s: Kconfig=%s final_config=%s source=%s (%s)\n' \
+              "$label" "$defined" "$enabled" "$present" "$source_path" | tee -a "$report"
+            if [ "$defined" != yes ] || [ "$enabled" != yes ] || [ "$present" != yes ]; then
+              ready=0
+            fi
+          }
+          check_driver DRM_PANEL_SAMSUNG_S6E3HAB drivers/gpu/drm/panel "M52 S6E3HAB display panel"
+          check_driver TOUCHSCREEN_STM drivers/input/sec_input/stm "Samsung STM touchscreen"
+          check_driver TOUCHSCREEN_SYNAPTICS drivers/input/sec_input/synaptics "Samsung Synaptics touchscreen"
+          if [ "$ready" -eq 1 ]; then
+            echo "M52_REQUIRED_DRIVERS_READY=true" >> "$GITHUB_OUTPUT"
+            echo "M52 driver readiness: required display/touch drivers detected" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "M52_REQUIRED_DRIVERS_READY=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "M52 driver readiness: BLOCKED"
+              echo "Compile-only success does not establish working M52 display or touch."
+              cat "$report"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Compile kernel image and M52 device tree
         working-directory: kernel
         run: |
           set -euxo pipefail
           make -j2 O=out ARCH=arm64 LLVM=-18 \
             Image qcom/sm7325-samsung-m52xq.dtb
-
       - name: Upload compile-only bring-up outputs
         uses: actions/upload-artifact@v4
         with:
@@ -79,3 +103,4 @@ jobs:
             kernel/out/arch/arm64/boot/Image
             kernel/out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
             kernel/out/.config
+            m52-driver-readiness.txt
