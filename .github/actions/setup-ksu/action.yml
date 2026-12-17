@@ -1,5 +1,5 @@
 name: KernelSU integration
-description: Integrate KernelSU-Next without compiling the kernel.
+description: Integrate the selected KernelSU fork at an exact branch, tag, or commit.
 runs:
   using: composite
   steps:
@@ -16,14 +16,30 @@ runs:
         rm -rf KernelSU
         run_remote_script "$KSU_SETUP_URL"
 
-        # the setup script links drivers/ to ./KernelSU; swap its checkout for the fork
+        # Replace the temporary upstream integration with the selected fork.
         rm -rf KernelSU
-        git clone --depth=1 --filter=blob:none --single-branch -b "$KSU_BRANCH" "$KSU_REPO" KernelSU
+        git clone --filter=blob:none --no-checkout "$KSU_REPO" KernelSU
+        git -C KernelSU fetch --depth=1 origin "$KSU_BRANCH"
+        git -C KernelSU checkout --detach FETCH_HEAD
+        log_info "Checked out KernelSU revision $(git -C KernelSU rev-parse --short HEAD)"
 
-        # Linux 5.4 has no generic linux/pgtable.h; mm.h supplies the
-        # page-table declarations for this kernel generation.
+        # Linux 5.4 uses asm/pgtable.h through the version-guarded include.
+        # Remove only the incompatible unconditional include used by some forks.
         if grep -q '^VERSION = 5$' Makefile && grep -q '^PATCHLEVEL = 4$' Makefile; then
-          python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); s=p.read_text(); needle="#include <linux/pgtable.h>\n"; n=s.count(needle); assert n == 1, f"Expected exactly one {needle.strip()} in {p}, found {n}"; p.write_text(s.replace(needle, "", 1)); print(f"Removed Linux 5.4-incompatible pgtable include: {p}")' KernelSU/kernel/feature/sucompat.c
+          python3 - <<'PY'
+        from pathlib import Path
+        p = Path("KernelSU/kernel/feature/sucompat.c")
+        s = p.read_text()
+        needle = "#include <linux/pgtable.h>\n"
+        count = s.count(needle)
+        if count == 1 and "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0)" not in s:
+            p.write_text(s.replace(needle, "", 1))
+            print("Removed unconditional Linux 5.4-incompatible pgtable include")
+        elif count == 0:
+            print("No unconditional pgtable include; leaving version-aware source unchanged")
+        else:
+            raise SystemExit(f"Unexpected pgtable include layout in {p}: {count} occurrences")
+        PY
         fi
 
         log_ok "KernelSU integration finished"

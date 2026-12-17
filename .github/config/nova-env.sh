@@ -42,6 +42,7 @@ SWAP_SIZE_GB_LTO_FULL="25"
 MEMORY_LOG_INTERVAL_SEC="60"
 LTO_FULL_DISABLE_DEBUG_INFO="true"
 LTO_FULL_JOBS="2"
+BUILD_JOBS="4"
 
 # ── Per-device: defconfig ─────────────────────────────────
 DEFCONFIG_A73XQ="a73xq_defconfig"

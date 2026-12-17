@@ -17,50 +17,45 @@ on:
         description: "Enable KernelSU?"
         required: true
         type: boolean
-        default: false
+        default: true
 
       SuSFS:
         description: "Enable SuSFS?"
         required: true
         type: boolean
-        default: false
+        default: true
 
       nomount:
         description: "Enable NoMount?"
         required: true
         type: boolean
-        default: false
+        default: true
 
       ksu_repo:
-        description: "KernelSU-Next repository"
+        description: "BakaSU repository"
         required: false
-        default: "https://github.com/KernelSU-Next/KernelSU-Next.git"
+        default: "https://github.com/Baka-SU/BakaSU.git"
 
       ksu_branch:
-        description: "KernelSU-Next branch"
+        description: "BakaSU ref (use custom for the pinned Linux 5.4-compatible revision)"
         required: false
         type: choice
-        default: "dev"
+        default: "custom"
         options:
-          - dev
-          - legacy
           - main
-          - next
-          - susfs-main
-          - susfs-next
-          - legacy-susfs-v2
+          - dev
           - custom
 
       ksu_branch_custom:
-        description: "Custom KernelSU branch"
+        description: "BakaSU branch, tag, or commit"
         required: false
-        default: ""
+        default: "0f330d02033016587a54b6245efffd66548ba5ef"
 
       hook_type:
         description: "KernelSU hook type"
         required: false
         type: choice
-        default: "kprobes"
+        default: "inline"
         options:
           - kprobes
           - scope-min-1.6
@@ -114,9 +109,6 @@ env:
   KSU_BRANCH: ${{ github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch }}
   HOOK_TYPE: ${{ github.event.inputs.hook_type }}
   LTO_MODE: ${{ github.event.inputs.lto }}
-  # Kernel name, OS label, clang toolchain, per-device values, DTB name and
-  # every external patch/tool URL live in .github/config/nova-env.sh, which
-  # build-env loads once for the whole job.
 
 jobs:
   build:

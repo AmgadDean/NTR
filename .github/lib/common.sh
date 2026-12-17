@@ -98,7 +98,7 @@ build_jobs() {
   if [[ "${LTO_MODE:-default}" == "full" && -n "${LTO_FULL_JOBS:-}" ]]; then
     jobs="$LTO_FULL_JOBS"
   else
-    jobs="$(nproc)"
+    jobs="${BUILD_JOBS:-$(nproc)}"
   fi
   [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || die "Invalid parallel job count: '$jobs'"
   echo "$jobs"
