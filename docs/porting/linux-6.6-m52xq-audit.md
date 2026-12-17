@@ -173,3 +173,18 @@ The pinned 6.6 candidate does not contain `include/linux/switch.h`, while the st
 The first isolated notifier compile reached `muic_notifier.c` and failed because the M52 notifier source references `PDIC_NOTIFY_DEV_PDIC` in the two virtual-Type-C attach/detach helpers, while the candidate M52 notifier header includes the PDIC notifier ABI only when `CONFIG_PDIC_NOTIFIER` is enabled. That option is deliberately disabled in this isolated test, and the destination argument is not consumed by `__set_noti_cxt_dest()` when PDIC notifier support is off.
 
 The CI-only staged copy now substitutes destination value `0` for those references while keeping `CONFIG_PDIC_NOTIFIER` disabled. This is strictly a compile-test adaptation: it does not enable virtual-Type-C/PDIC events, does not modify the canonical stock source in this repository, and must not be carried into a runtime integration without the matching Samsung PDIC notifier ABI and providers. The next run must verify that the notifier object compiles and that its undefined-symbol list has no PDIC/Type-C/VBUS provider dependencies.
+
+
+### Run #31: notifier compiles; Samsung MUIC/AFC provider symbols block final link
+
+Run #31 (https://github.com/AmgadDean/NTR/actions/runs/50143561365) completed with failure during final vmlinux link. The isolated stock M52 `muic_notifier.o` compiled successfully and was archived into the build. The failure is not a notifier compile error: final link reports three unresolved symbols referenced by the candidate's already-enabled Samsung SEC battery code:
+
+- `muic_set_hiccup_mode`, referenced by `drivers/battery/common/sec_battery_thermal.c`.
+- `get_afc_mode`, referenced by `drivers/battery/common/sec_battery.c`.
+- `muic_afc_request_voltage`, referenced by `drivers/battery/common/sec_battery.c`.
+
+The M52 stock provider audit locates these in two additional Samsung MUIC providers: `muic_set_hiccup_mode()` and `muic_afc_request_voltage()` are exported by `drivers/muic/common/muic-core.c` (stock blob SHA `226d874760b5fbf0d59e684066f66c4586e89f72`), while `get_afc_mode()` is exported by `drivers/muic/common/muic_param.c` (stock blob SHA `4d3cd357728063e4f81c44b71001d75a94435c2c`). The stock common MUIC Makefile includes both providers alongside the notifier. This confirms that the first isolated notifier object itself builds, but the full Samsung battery configuration also requires real MUIC core/AFC parameter providers to link.
+
+Do not silence these unresolved references with weak stubs, dummy exports, or by changing battery charging behavior. The next safe step is to map every external dependency and Linux 6.6 API used by the exact stock `muic-core.c` and `muic_param.c`, then port the common provider layer behind disabled-by-default Kconfig options and compile/link it incrementally. Keep SM5714 MUIC hardware driver, AFC/QC operation, PDIC, Type-C manager and VBUS notification disabled until their provider chain and ABI are complete. No charging/accessory runtime behavior has been validated.
+
+Run #31 URL: https://github.com/AmgadDean/NTR/actions/runs/50143561365. Its notifier object compile step passed; the full kernel link failed on the three unresolved symbols above, and artifact upload was skipped. No flashable artifact was produced.
