@@ -20,28 +20,23 @@ runs:
         rm -rf KernelSU
         git clone --depth=1 --filter=blob:none --single-branch -b "$KSU_BRANCH" "$KSU_REPO" KernelSU
 
-        # KernelSU-Next dev currently includes linux/pgtable.h from sucompat.c.
-        # This generic header does not exist in this Linux 5.4 tree; mm.h already
-        # provides the required page-table architecture declarations here.
-        if grep -q '^VERSION = 5
-        log_info "This step intentionally does not run make."
- Makefile && grep -q '^PATCHLEVEL = 4
-        log_info "This step intentionally does not run make."
- Makefile; then
+        # Linux 5.4 has no generic linux/pgtable.h; mm.h supplies the
+        # page-table declarations for this kernel generation.
+        if grep -q '^VERSION = 5$' Makefile && grep -q '^PATCHLEVEL = 4$' Makefile; then
           python3 - KernelSU/kernel/feature/sucompat.c <<'PY'
 import pathlib
 import sys
 
 path = pathlib.Path(sys.argv[1])
 source = path.read_text()
-include = "#include <linux/pgtable.h>\\n"
+include = "#include <linux/pgtable.h>\n"
 count = source.count(include)
 if count != 1:
     raise SystemExit(
         f"Expected exactly one {include.strip()} in {path}, found {count}"
     )
 path.write_text(source.replace(include, "", 1))
-print(f"Removed Linux 6.x-only pgtable include for Linux 5.4: {path}")
+print(f"Removed Linux 5.4-incompatible pgtable include: {path}")
 PY
         fi
 
