@@ -6,6 +6,7 @@ on:
       - upgrade/linux-6.6-android16-m52xq
     paths:
       - .github/workflows/Build_M52_6.6_Bringup.yml
+      - docs/porting/linux-6.6-m52xq-audit.md
   workflow_dispatch:
 
 permissions:
