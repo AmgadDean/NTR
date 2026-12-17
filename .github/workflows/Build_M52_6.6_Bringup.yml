@@ -68,7 +68,7 @@ jobs:
             defined=no
             enabled=no
             present=no
-            if grep -RqsE "^[[:space:]]*config[[:space:]]+$symbol([[:space:]]|$)" \
+            if grep -RqsE "^[[:space:]]*(menu)?config[[:space:]]+$symbol([[:space:]]|$)" \
               --include='Kconfig*' .; then defined=yes; fi
             config_pattern="CONFIG_${symbol}=y"
             if grep -Fq "$config_pattern" out/.config; then enabled=yes; fi
