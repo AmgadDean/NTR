@@ -37,24 +37,9 @@ runs:
         fi
         log_info "Checked out KernelSU revision $(git -C KernelSU rev-parse --short HEAD)"
 
-        # Linux 5.4 uses asm/pgtable.h through the version-guarded include.
-        # Remove only the incompatible unconditional include used by some forks.
-        if grep -q '^VERSION = 5$' Makefile && grep -q '^PATCHLEVEL = 4$' Makefile; then
-          python3 - <<'PY'
-        from pathlib import Path
-        p = Path("KernelSU/kernel/feature/sucompat.c")
-        s = p.read_text()
-        needle = "#include <linux/pgtable.h>\n"
-        count = s.count(needle)
-        if count == 1 and "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0)" not in s:
-            p.write_text(s.replace(needle, "", 1))
-            print("Removed unconditional Linux 5.4-incompatible pgtable include")
-        elif count == 0:
-            print("No unconditional pgtable include; leaving version-aware source unchanged")
-        else:
-            raise SystemExit(f"Unexpected pgtable include layout in {p}: {count} occurrences")
-        PY
-        fi
+        # BakaSU's sucompat.c already has a version-guarded pgtable include:
+        # Linux >= 5.8 uses linux/pgtable.h; Linux 5.4 uses asm/pgtable.h.
+        # Do not rewrite it: preserving the upstream conditional is safest.
 
         log_ok "KernelSU integration finished"
         log_info "This step intentionally does not run make."
