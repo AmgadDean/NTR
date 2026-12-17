@@ -129,7 +129,7 @@ env:
   BAKASU_BRANCH: ${{ github.event.inputs.bakasu_branch }}
   KSU_REPO: ${{ github.event.inputs.ksu_repo }}
   KSU_BRANCH: ${{ github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch }}
-  HOOK_TYPE: ${{ github.event.inputs.hook_type }}
+  HOOK_TYPE: ${{ github.event.inputs.ksu_flavor == 'bakasu' && 'manual' || github.event.inputs.hook_type }}
   LTO_MODE: ${{ github.event.inputs.lto }}
   # Kernel name, OS label, clang toolchain, per-device values, DTB name and
   # every external patch/tool URL live in .github/config/nova-env.sh, which
