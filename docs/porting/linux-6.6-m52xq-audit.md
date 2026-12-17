@@ -151,3 +151,12 @@ For a first compile-only notifier object, the safe feature boundary is:
 - Verify the object compiles and inspect undefined symbols before any link/config enablement. The source's own notifier-chain APIs are local to this provider; compile success alone will not establish the full MUIC event path.
 
 The candidate's sec-class API is therefore a mapped dependency, but no compile test has yet been run. The next implementation change should add the notifier source as an isolated, disabled-by-default build target in the experimental branch's CI overlay, then assert the object and inspect its undefined-symbol list. Do not enable the notifier in a device config and do not enable `MUIC_SM5714`.
+
+
+### Isolated MUIC notifier compile-test staged
+
+The exact M52 stock `drivers/muic/common/muic_notifier.c` (blob SHA `d190154f1fc91c1ecc21346675c369e5af0b5e89`, 17,305 bytes) has now been copied unchanged into this experimental NTR branch at `porting/linux-6.6/muic/muic_notifier.c`. It is not added to the main kernel source tree or any stable branch.
+
+The branch-specific compile-only workflow now overlays that single source into the pinned candidate, adds a minimal temporary Kconfig/Makefile target for `USE_MUIC` and `MUIC_NOTIFIER`, and requests only the notifier provider. The optional PDIC notifier, non-MCU PDIC chain, pogo, factory switch and MUIC sysfs features are explicitly disabled for this first compile. The workflow also checks the notifier object and exports its undefined-symbol list as an artifact, rejecting unexpected PDIC/Type-C/VBUS notifier references.
+
+This is a compile experiment only: the source is not yet integrated into the candidate repository, no MUIC core or SM5714 driver is included, and no device configuration or runtime event path is enabled. The first CI result must be reviewed for compile errors and symbol dependencies before any further provider is ported. The compile workflow is not a flashable build.
