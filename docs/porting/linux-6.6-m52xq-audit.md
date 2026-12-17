@@ -165,3 +165,11 @@ This is a compile experiment only: the source is not yet integrated into the can
 ### Optional Android switch header compatibility finding
 
 The pinned 6.6 candidate does not contain `include/linux/switch.h`, while the stock MUIC notifier includes it unconditionally. In this first isolated compile overlay, all Android switch/factory paths are explicitly disabled, so the workflow now removes only that unused include from the temporary staged copy before compilation. The canonical stock source under `porting/linux-6.6/muic/muic_notifier.c` remains unchanged. This is a narrow compile-test adaptation, not an implementation of Android switch support; switch/factory integration remains out of scope and unresolved.
+
+
+
+### MUIC notifier compile failure: PDIC destination enum
+
+The first isolated notifier compile reached `muic_notifier.c` and failed because the M52 notifier source references `PDIC_NOTIFY_DEV_PDIC` in the two virtual-Type-C attach/detach helpers, while the candidate M52 notifier header includes the PDIC notifier ABI only when `CONFIG_PDIC_NOTIFIER` is enabled. That option is deliberately disabled in this isolated test, and the destination argument is not consumed by `__set_noti_cxt_dest()` when PDIC notifier support is off.
+
+The CI-only staged copy now substitutes destination value `0` for those references while keeping `CONFIG_PDIC_NOTIFIER` disabled. This is strictly a compile-test adaptation: it does not enable virtual-Type-C/PDIC events, does not modify the canonical stock source in this repository, and must not be carried into a runtime integration without the matching Samsung PDIC notifier ABI and providers. The next run must verify that the notifier object compiles and that its undefined-symbol list has no PDIC/Type-C/VBUS provider dependencies.
