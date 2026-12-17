@@ -163,7 +163,7 @@ runs:
         ret_pos = fd.find(ret_marker, seq_start)
         if ret_pos < 0:
             raise SystemExit("Could not locate seq_show() return guard in fs/proc/fd.c")
-        fd_hook = r"""#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+        fd_hook = """#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
         if (susfs_is_current_app_uid()) {
         \tstruct inode *inode = file_inode(file);
         \tbool is_fuse = false;
@@ -229,12 +229,9 @@ runs:
 
         link_path = Path("scripts/link-vmlinux.sh")
         link = link_path.read_text()
-        link_marker = '\tif [ -n "\${CONFIG_KALLSYMS_ABSOLUTE_PERCPU}" ]; then'
-        link_hook = """\tif [ -n "\${CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS}" ]; then
-        \tkallsymopt="\${kallsymopt} --ksu-susfs-symbol-hide"
-        \tfi
-
-        """
+        dollar = chr(36)
+        link_marker = '\tif [ -n "' + dollar + '{CONFIG_KALLSYMS_ABSOLUTE_PERCPU}" ]; then'
+        link_hook = '\tif [ -n "' + dollar + '{CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS}" ]; then\n\t\tkallsymopt="' + dollar + '{kallsymopt} --ksu-susfs-symbol-hide"\n\tfi\n\n'
         if "--ksu-susfs-symbol-hide" not in link:
             if link.count(link_marker) != 1:
                 raise SystemExit("Could not uniquely locate kallsyms options in scripts/link-vmlinux.sh")
@@ -252,6 +249,7 @@ runs:
             "fs/proc/fd.c.rej",
             "fs/proc/task_mmu.c.rej",
             "mm/memory.c.rej",
+            "scripts/link-vmlinux.sh.rej",
         }
         rejects = {str(p) for p in Path(".").rglob("*.rej")}
         unexpected = rejects - expected_rejects
