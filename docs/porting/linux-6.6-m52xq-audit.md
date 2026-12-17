@@ -1,6 +1,6 @@
 # Linux 6.6 M52xq port audit
 
-Status: source candidate identified; not yet integrated into this repository or build-tested here.
+Status: first compile-only Linux 6.6 build passed; hardware/One UI compatibility remains unproven.
 
 ## Target
 
@@ -17,34 +17,42 @@ Status: source candidate identified; not yet integrated into this repository or 
 - Kernel Makefile: Linux 6.6.144
 - Repository parent: `LineageOS/android_kernel_qcom_sm8750`
 
-This is a more relevant starting point than attempting to change the existing 5.4.302 kernel version in place. The candidate already contains:
-- `arch/arm64/boot/dts/qcom/sm7325.dtsi`
-- `arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi`
-- `arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts`
-- `arch/arm64/configs/vendor/m52xq.config`
-- Samsung battery, touchscreen, display, fingerprint, vibrator and other device support paths.
+The candidate contains M52-specific device-tree and configuration paths, plus Samsung battery, touchscreen, display, fingerprint, vibrator and other device support. The presence of these files is not proof of full hardware or One UI compatibility.
 
-## Critical blockers before adoption
+## CI bring-up result
 
-1. The M52 config is a vendor fragment, not a standalone `m52xq_defconfig`. Its merge/build integration must be verified and made reproducible.
-2. The candidate M52 fragment enables `CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y`. The common device tree also supplies permissive SELinux boot arguments. Both must be removed for a production/One UI build.
-3. The candidate tree is based on a Qualcomm SM8750/LineageOS kernel tree. The presence of an M52 DTS does not prove that the complete Samsung vendor driver set, module ABI, boot image layout, or One UI userspace interfaces are compatible.
-4. The candidate has not yet been built in this repository, booted on an M52, or tested with the existing One UI firmware.
-5. Existing NTR workflows and SuSFS/BakaSU integration target the current 5.4 tree. They must not be assumed compatible with 6.6.
+- NTR branch: `upgrade/linux-6.6-android16-m52xq`
+- Workflow: `.github/workflows/Build_M52_6.6_Bringup.yml`
+- Successful run: https://github.com/AmgadDean/NTR/actions/runs/49979626248
+- Pinned candidate commit: `b678a42d44e2d575b7fab550ba3d8bd04092c61f`
+- Result: kernel Image and M52 DTB compile steps succeeded; compile-only artifact uploaded.
+- This is not a flashable package and has not been booted on hardware.
+
+## Confirmed integration blockers
+
+1. **Display panel mismatch:** the M52 DTS declares `samsung,s6e3hab-amb667an01`, but the candidate panel Makefile exposes `DRM_PANEL_SAMSUNG_S6E3FC3` and does not expose a `DRM_PANEL_SAMSUNG_S6E3HAB` build target. The config fragment's `CONFIG_DRM_PANEL_SAMSUNG_S6E3HAB=y` therefore does not establish that a matching panel driver is built. A compatible panel driver and its correct Kconfig wiring must be identified before display support can be considered viable.
+
+2. **Touchscreen config symbols:** the fragment enables `CONFIG_TOUCHSCREEN_STM` and `CONFIG_TOUCHSCREEN_SYNAPTICS`, but those exact symbols are not present in the candidate touchscreen Kconfig. The Novatek symbol `CONFIG_TOUCHSCREEN_NT36XXX` is present and has a Makefile entry. The STM and Synaptics DT nodes therefore need a real matching driver/configuration or must be treated as unsupported; successful compilation does not validate touch.
+
+3. **Permissive SELinux defaults:** the upstream M52 fragment sets `CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y`, and the common DTS has permissive boot arguments. The NTR bring-up workflow strips/disables the Kconfig option and rewrites the common DTS bootargs to enforcing for its compile-only test. This must be preserved in any future integration.
+
+4. **Vendor ABI and boot packaging:** the candidate is based on a Qualcomm SM8750/LineageOS tree. Samsung One UI vendor module ABI, required Samsung hooks/interfaces, boot/vendor_boot/dtbo layout, firmware loading and userspace expectations remain unaudited.
+
+5. **Config fragments can silently ignore unknown symbols:** a successful build alone is not evidence that every requested M52 feature was selected. The final configuration must be audited against actual Kconfig definitions and the generated `.config`.
 
 ## Porting sequence
 
-1. Pin and mirror/audit the candidate source; do not alter `mck-oneui` or `upgrade/susfs-v2.4.0-m52-5.4`.
-2. Verify Kconfig symbols, driver Makefiles, DT bindings, and all M52-specific dependencies against the candidate tree.
-3. Create a strict SELinux-enforcing M52 config and remove permissive device-tree boot arguments.
-4. Establish a reproducible clean 6.6 build and verify Image, DTBs, modules, and boot/vendor_boot packaging.
-5. Compare required Samsung One UI interfaces and module compatibility against the M52 stock firmware.
-6. Only after a clean baseline build, consider BakaSU/SuSFS integration as a separate stage.
-7. Do not flash an experimental image until the image layout and recovery/rollback path are validated.
+1. Keep this work isolated from `mck-oneui` and `upgrade/susfs-v2.4.0-m52-5.4`.
+2. Audit all M52 config symbols against candidate Kconfig/Makefiles; remove stale symbols and fail CI on unexpected config omissions.
+3. Resolve the M52 display panel and touchscreen driver matches before any boot-image work.
+4. Audit device-tree bindings, regulator/GPIO assignments, storage, USB, audio, sensors, fingerprint, battery/charging and thermal paths against the M52 stock firmware.
+5. Establish a reproducible strict-SELinux build and verify Image, DTBs, modules and boot/vendor_boot packaging.
+6. Compare Samsung One UI interfaces and module compatibility against the exact M52 firmware baseline.
+7. Only after the clean baseline is validated, consider BakaSU/SuSFS integration as a separate stage.
+8. Do not flash an experimental image until image layout and a tested recovery/rollback path are validated.
 
 ## Safety rule
 
-This branch is experimental. The known-good 5.4.302 kernel and tested SuSFS v2.4.0 branch remain independent rollback options. No experimental build is approved for device flashing by this audit.
+This branch is experimental. The known-good Linux 5.4.302 kernel and tested SuSFS v2.4.0 branch remain independent rollback options. No Linux 6.6 build is approved for device flashing by this audit.
 
-
-CI: the compile-only workflow is wired to this branch for the first enforcing build.
+CI compile-only validation is wired through the branch-specific workflow.
