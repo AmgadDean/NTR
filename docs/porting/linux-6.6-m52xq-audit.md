@@ -28,46 +28,32 @@ The candidate contains M52-specific DTS and config paths, but compiling the kern
 - Result: kernel Image and M52 DTB compile steps succeeded; compile-only artifact uploaded.
 - This is not a flashable package and has not been booted on hardware.
 
-## Confirmed hardware-driver gaps
+## Revised driver audit (run #11)
 
-### 1. Display panel
+The stricter CI run at https://github.com/AmgadDean/NTR/actions/runs/50000763152 now verifies the generated configuration and confirms the required object files exist after compilation.
 
-The M52 DTS declares `samsung,s6e3hab-amb667an01`. The candidate's DRM panel Makefile lists S6E3HA2 and S6E3FC3 drivers, but does not list an S6E3HAB driver. The M52 vendor config requests `CONFIG_DRM_PANEL_SAMSUNG_S6E3HAB=y`, but a config fragment entry does not create a driver or guarantee the symbol exists.
+### Confirmed compile coverage
 
-The known M52 vendor kernel has a dedicated Samsung display implementation:
-- https://github.com/LineageOS/android_kernel_samsung_sm7325/tree/9f7591664c86d438f729cf3cad888a11745a8fcf/techpack/display/msm/samsung/S6E3HAB_AMB667AN01
-- It is wired through Samsung's MSM display techpack, not the candidate's generic DRM panel framework.
+- **Display:** the candidate DRM driver `panel-samsung-s6e3fc3.c` matches the M52 DTS compatible `samsung,s6e3hab-amb667an01`. `CONFIG_DRM_PANEL_SAMSUNG_S6E3FC3=y` was present and `panel-samsung-s6e3fc3.o` compiled. This is compile evidence only; panel initialization, timings, power sequencing and display-stack compatibility remain unvalidated.
+- **STM touch:** `CONFIG_TOUCHSCREEN_STM=y` was present; `stm_i2c.o` and `stm_core.o` compiled from the Samsung `sec_input/stm` implementation.
+- **Synaptics touch:** `CONFIG_TOUCHSCREEN_SYNAPTICS=y` was present and `synaptics_core.o` compiled from the Samsung `sec_input/synaptics` implementation.
+- **Samsung SEC input framework:** `CONFIG_INPUT_SEC_INPUT=y` was present.
+- **I2C:** `CONFIG_I2C=y` was present.
 
-Porting this panel is a display-stack integration task. Do not substitute S6E3HA2 or S6E3FC3 without hardware-specific proof.
+### Novatek remains blocked
 
-### 2. STM touchscreen
+The M52 DTS declares `compatible = "novatek,NVT-ts"`. The candidate file `drivers/input/touchscreen/novatek-nvt-ts.c` identifies itself as a driver for the Acer Iconia One 7's Novatek NT11205 controller and registers only the I2C ID `"NVT-ts"`; it has no OF match for the M52 compatible. The separate NT36XXX driver is present, but exact M52 controller/protocol/firmware compatibility and binding have not been established. Do not count either generic driver as M52 support without controller identification and a deliberate binding/driver validation.
 
-The M52 DTS node uses `compatible = "stm,stm_ts"`. The M52 config requests `CONFIG_TOUCHSCREEN_STM=y`, but the candidate touchscreen Kconfig/Makefile does not define or build that Samsung driver. The candidate's generic `stmfts.c` is selected by `CONFIG_TOUCHSCREEN_STMFTS` and matches `st,stmfts`, not the M52 compatible string. It is not a drop-in replacement.
+### Additional M52 hardware paths still requiring audit
 
-The known M52 vendor implementation is under:
-- https://github.com/LineageOS/android_kernel_samsung_sm7325/tree/9f7591664c86d438f729cf3cad888a11745a8fcf/drivers/input/sec_input/stm
+The M52 DTS includes Siliconmitus SM5714 charger and fuel-gauge nodes, Samsung SEC battery integration, an ET5xx fingerprint node, TFA audio amplifier, regulators, vibrator, hall sensor and other board-specific peripherals. Candidate source paths exist for several of these (including SM5714, Samsung battery and ET5xx), but source presence is not proof that their Kconfig options are enabled, objects compile, or their One UI interfaces and DTS bindings are compatible.
 
-Port this Samsung driver and its sec_input dependencies deliberately for Linux 6.6.
+### Remaining risks
 
-### 3. Synaptics touchscreen
-
-The M52 DTS node uses `compatible = "synaptics,synaptics_ts"`. The M52 config requests `CONFIG_TOUCHSCREEN_SYNAPTICS=y`, but the candidate touchscreen Kconfig/Makefile does not define or build the Samsung Synaptics driver. A generic touchscreen option is not equivalent.
-
-The known M52 vendor implementation is under:
-- https://github.com/LineageOS/android_kernel_samsung_sm7325/tree/9f7591664c86d438f729cf3cad888a11745a8fcf/drivers/input/sec_input/synaptics
-
-It must be ported with the Samsung sec_input framework and dependencies.
-
-### 4. Novatek touchscreen
-
-The M52 DTS declares `compatible = "novatek,NVT-ts"`. The candidate contains generic Novatek/NT36XXX code, but that alone does not prove compatibility with the M52 controller, protocol, firmware, GPIO sequence, or Samsung integration. Validate the exact device ID and driver match before enabling this node.
-
-## Other confirmed risks
-
-1. **Permissive SELinux defaults:** the upstream M52 fragment sets `CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y`, and the common DTS has permissive boot arguments. The NTR bring-up workflow strips/disables the Kconfig option and rewrites the common DTS bootargs to enforcing for its compile-only test. Preserve enforcing mode in all future work.
-2. **Config fragment symbols may be silently ignored:** the candidate's M52 fragment requests Samsung-specific STM, Synaptics and S6E3HAB options that are not defined/built in the inspected candidate touchscreen/panel Kconfig and Makefiles. The successful compile is not evidence those drivers are enabled. Add generated-`.config` and driver-presence assertions before treating any M52 feature as supported.
-3. **Vendor ABI and boot packaging:** the candidate is based on a Qualcomm SM8750/LineageOS tree. Samsung One UI vendor module ABI, required Samsung hooks/interfaces, boot/vendor_boot/dtbo layout, firmware loading and userspace expectations remain unaudited.
-4. **Device-tree bindings:** compile success does not establish runtime correctness of regulators, GPIOs, interrupts, clocks, firmware names or peripheral sequencing.
+1. The candidate is based on a Qualcomm SM8750/LineageOS tree. Samsung One UI vendor module ABI, required Samsung hooks/interfaces, boot/vendor_boot/dtbo layout, firmware loading and userspace expectations remain unaudited.
+2. Device-tree compilation does not establish runtime correctness of regulators, GPIOs, interrupts, clocks, firmware names or peripheral sequencing.
+3. Strict SELinux is enforced in the compile-only workflow; preserve this in all future work.
+4. The successful compile-only artifact is not a flashable or boot-tested kernel.
 
 ## Recommended porting sequence
 
