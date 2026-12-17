@@ -31,6 +31,20 @@ on:
         type: boolean
         default: false
 
+      ksu_flavor:
+        description: "Root implementation"
+        required: true
+        type: choice
+        default: "kernelsu-next"
+        options:
+          - kernelsu-next
+          - bakasu
+
+      bakasu_branch:
+        description: "BakaSU branch"
+        required: false
+        default: "main"
+
       ksu_repo:
         description: "KernelSU-Next repository"
         required: false
@@ -67,6 +81,7 @@ on:
           - rksu
           - syscall
           - inline
+          - manual
 
       lto:
         description: "Clang LTO mode (full needs the large swap and a long build)"
@@ -110,6 +125,8 @@ env:
   KERNELSU_ENABLED: ${{ github.event.inputs.kernelsu }}
   SUSFS_ENABLED: ${{ github.event.inputs.SuSFS }}
   NOMOUNT_ENABLED: ${{ github.event.inputs.nomount }}
+  KSU_FLAVOR: ${{ github.event.inputs.ksu_flavor }}
+  BAKASU_BRANCH: ${{ github.event.inputs.bakasu_branch }}
   KSU_REPO: ${{ github.event.inputs.ksu_repo }}
   KSU_BRANCH: ${{ github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch }}
   HOOK_TYPE: ${{ github.event.inputs.hook_type }}
@@ -158,7 +175,7 @@ jobs:
         uses: ./.github/actions/patch-nomount
 
       - name: 🪝 Kernel hook patch
-        if: ${{ env.KERNELSU_ENABLED == 'true' && env.HOOK_TYPE != 'kprobes' }}
+        if: ${{ env.KERNELSU_ENABLED == 'true' && env.KSU_FLAVOR == 'kernelsu-next' && env.HOOK_TYPE != 'kprobes' }}
         timeout-minutes: 15
         uses: ./.github/actions/patch-hook
 
