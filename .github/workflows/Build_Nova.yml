@@ -17,19 +17,19 @@ on:
         description: "Enable KernelSU?"
         required: true
         type: boolean
-        default: false
+        default: true
 
       SuSFS:
         description: "Enable SuSFS?"
         required: true
         type: boolean
-        default: false
+        default: true
 
       nomount:
         description: "Enable NoMount?"
         required: true
         type: boolean
-        default: false
+        default: true
 
       ksu_repo:
         description: "BakaSU repository"
@@ -55,7 +55,7 @@ on:
         description: "KernelSU hook type"
         required: false
         type: choice
-        default: "kprobes"
+        default: "inline"
         options:
           - kprobes
           - scope-min-1.6
