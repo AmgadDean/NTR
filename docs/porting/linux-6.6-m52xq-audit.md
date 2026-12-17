@@ -195,3 +195,17 @@ Run #31 URL: https://github.com/AmgadDean/NTR/actions/runs/50143561365. Its noti
 Before copying the stock common providers, the M52 stock `include/linux/muic/common/muic.h` (blob SHA `daa9e0879fc2d5241df5e2510b6d534610b78989`) was compared with the candidate's M52-selected `include/linux/muic/common/muic_a52sxq_m52xq.h` (blob SHA `7dc01d8a3d04eddda8c0aff767e9cb61a6aa9c68`). They are not byte-identical and have substantive differences, not just comments/formatting. The stock header defines additional AFC request cause bits (including MST/MFC), additional probe-state flags, extra M52 accessory enum values (including wireless/low-voltage TA), a `driver_probe_flag` field, and AFC request-cause query declarations/inlines that are absent or different in the candidate header. The candidate has a different POGO enum placement/value form.
 
 This is a hard compatibility gate for `muic-core.c`, `muic_param.c` and the SM5714 driver: their struct layout, enum values and AFC request semantics must be reconciled against the exact M52 stock ABI before source import. Do not overwrite the candidate public header wholesale or assume the matching filename means ABI identity. Next compare all struct/enum members and every call site, then make a minimal documented compatibility patch or adapt the provider sources to the candidate ABI; compile and inspect link symbols after each step. No MUIC core/parameter provider source has been copied into this branch yet.
+
+
+### Isolated MUIC common-provider integration staged for compile/link test
+
+Following the Run #31 failure and the header ABI comparison, the exact M52 stock common providers have been staged in the experimental NTR branch:
+
+- `porting/linux-6.6/muic/muic-core.c` — stock blob SHA `226d874760b5fbf0d59e684066f66c4586e89f72`.
+- `porting/linux-6.6/muic/muic_param.c` — stock blob SHA `4d3cd357728063e4f81c44b71001d75a94435c2c`.
+- `porting/linux-6.6/muic/muic_a52sxq_m52xq.h` — exact stock M52 header blob SHA `daa9e0879fc2d5241df5e2510b6d534610b78989`.
+- The previously staged stock `muic_notifier.c` remains unchanged in the porting inputs.
+
+The branch-specific CI overlay now stages all three common provider sources into the pinned 6.6 candidate and uses the exact stock M52 header in that temporary build tree. The temporary Makefile links `muic-core.o`, `muic_notifier.o`, and `muic_param.o` as one `common_muic.o` composite under the isolated `MUIC_NOTIFIER` test option. Android switch and PDIC-only notifier paths remain disabled and are adapted only in the temporary staged source where the prior audit documented those absent interfaces. The build asserts all component objects and the composite, and records undefined-symbol reports for the individual providers.
+
+This is the next compatibility experiment, not a claim of successful integration. The candidate's original M52 header differed from the stock header; the temporary overlay intentionally uses the stock M52 definition so all compiled objects in this test share the same M52 MUIC struct/enum ABI. If other candidate sources fail against this exact header, that incompatibility must be resolved explicitly rather than hiding it. The next CI run must be reviewed for compiler diagnostics and final link results. No SM5714 MUIC hardware driver, PDIC provider, Type-C manager, VBUS provider, AFC runtime, or charging behavior is enabled or validated by staging these common providers.
