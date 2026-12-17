@@ -1,6 +1,11 @@
 name: "M52xq Linux 6.6 bring-up (compile only)"
 
 on:
+  push:
+    branches:
+      - upgrade/linux-6.6-android16-m52xq
+    paths:
+      - .github/workflows/Build_M52_6.6_Bringup.yml
   workflow_dispatch:
 
 permissions:
