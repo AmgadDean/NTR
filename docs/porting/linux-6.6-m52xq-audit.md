@@ -125,3 +125,14 @@ A second pass compared the M52 stock provider implementations with the pinned 6.
 **Port decision:** do not copy the stock MUIC framework or SM5714 driver yet. The missing provider set spans three Samsung event brokers (MUIC, PDIC/manager, VBUS), with public headers already present in 6.6 but no matching implementations. The next safe unit of work is to diff each stock provider's public structures, exported symbols, Kconfig dependencies and call sites against candidate 6.6, then port one provider at a time behind disabled-by-default Kconfig options. Start with the smallest self-contained MUIC notifier implementation only if its header ABI and dependencies match exactly; otherwise port the shared provider dependencies first. Keep MUIC_SM5714, MUIC_SUPPORT_PDIC, AFC/QC, and Type-C event integration disabled until the full provider chain links and object/symbol checks pass.
 
 This is source-inventory evidence only. No MUIC code was copied, no Kconfig option was enabled, and no charging/accessory behavior has been tested on hardware.
+
+
+### MUIC notifier ABI comparison
+
+The M52 stock notifier header and the 6.6 candidate's M52-selected header are byte-for-byte identical: both resolve to Git blob SHA d597021059e1299f08db614247f6024a6ecd9435. This removes one header-layout uncertainty for the MUIC notifier provider, but does not prove its implementation can be dropped in unchanged.
+
+The stock drivers/muic/common/muic_notifier.c is 17,305 bytes and exports the MUIC notifier registration/unregistration and attach/detach/logical-attach APIs, plus PDIC/pogo notifier helpers and the switch_device symbol. Its direct includes are module/kernel/device/notifier headers, optional switch support, the MUIC public headers, and linux/sec_class.h. Before importing it, verify the candidate sec_class API and configuration guards, inspect all external symbol references, and compile it as a standalone disabled-by-default MUIC_NOTIFIER object. Keep the larger MUIC core, PDIC provider, Type-C manager, VBUS provider and SM5714 driver out of that first compile test.
+
+The stock PDIC notifier header is also byte-for-byte identical to the candidate public header (Git blob SHA 3d7a349eeaec625cd9df1a6573685e96516f881b), but the provider source is absent from candidate 6.6 and pulls in PDIC core/sysfs, USB notification and battery notification interfaces. Header identity alone is not enough to enable PDIC event handling.
+
+**Next isolated test candidate:** MUIC notifier provider only, with its Kconfig symbol disabled by default and no MUIC_SM5714 or PDIC integration enabled. No source has been imported yet; no compile or runtime claim is made.
