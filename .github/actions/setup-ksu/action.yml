@@ -53,10 +53,10 @@ runs:
                 Enable the SUSFS priority UID filter used by v2.4.0.
         """
         if "config KSU_SUSFS_PRIORITY_UID_FILTER" not in kconfig:
-            kconfig_marker = "\\nendmenu\\n\\nendmenu\\n"
+            kconfig_marker = "\nendmenu\n\nendmenu\n"
             if kconfig.count(kconfig_marker) != 1:
                 raise SystemExit("Could not uniquely locate the KernelSU SUSFS Kconfig menu end")
-            kconfig = kconfig.replace(kconfig_marker, "\\n" + option + kconfig_marker, 1)
+            kconfig = kconfig.replace(kconfig_marker, "\n" + option + kconfig_marker, 1)
             kconfig_path.write_text(kconfig)
 
         dispatch_path = Path("KernelSU/kernel/supercall/dispatch.c")
@@ -66,7 +66,7 @@ runs:
         if include not in dispatch:
             if dispatch.count(include_marker) != 1:
                 raise SystemExit("Could not uniquely locate BakaSU's susfs_def.h include")
-            dispatch = dispatch.replace(include_marker, include_marker + "\\n" + include, 1)
+            dispatch = dispatch.replace(include_marker, include_marker + "\n" + include, 1)
 
         path_case = """    case CMD_SUSFS_ADD_SUS_PATH_LOOP: {
                 susfs_add_sus_path_loop(arg);
