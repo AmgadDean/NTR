@@ -1,0 +1,75 @@
+name: "M52xq Linux 6.6 bring-up (compile only)"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential clang-18 flex             libelf-dev libssl-dev lld-18 llvm-18 pahole python3             rsync
+
+      - name: Checkout audited SM7325 6.6 source
+        uses: actions/checkout@v4
+        with:
+          repository: Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6
+          ref: b678a42d44e2d575b7fab550ba3d8bd04092c61f
+          path: kernel
+          fetch-depth: 1
+
+      - name: Prepare enforcing M52 configuration
+        working-directory: kernel
+        run: |
+          set -euxo pipefail
+
+          # Do not inherit the candidate's permissive SELinux setting.
+          grep -v '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=' \
+            arch/arm64/configs/vendor/m52xq.config > /tmp/m52xq-enforcing.config
+
+          make O=out ARCH=arm64 LLVM=-18 gki_defconfig
+          scripts/kconfig/merge_config.sh -m -O out out/.config \
+            /tmp/m52xq-enforcing.config
+          scripts/config --file out/.config --disable SECURITY_SELINUX_ALWAYS_PERMISSIVE
+          make O=out ARCH=arm64 LLVM=-18 olddefconfig
+
+          if grep -q '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y' out/.config; then
+            echo "Refusing to build with always-permissive SELinux"
+            exit 1
+          fi
+
+          # Replace permissive boot arguments in the M52 common DTS.
+          sed -i \
+            's/androidboot.selinux=permissive enforcing=0/androidboot.selinux=enforcing enforcing=1/' \
+            arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi
+
+          if grep -Eq 'androidboot.selinux=permissive|enforcing=0' \
+            arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi; then
+            echo "Refusing to build with permissive SELinux boot arguments"
+            exit 1
+          fi
+
+          grep -E 'CONFIG_(ARCH_YUPIK|SEC_M52XQ_PROJECT|MACH_M52XQ_EUR_OPEN)=' out/.config || true
+
+      - name: Compile kernel image and M52 device tree
+        working-directory: kernel
+        run: |
+          set -euxo pipefail
+          make -j2 O=out ARCH=arm64 LLVM=-18 \
+            Image arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
+
+      - name: Upload compile-only bring-up outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: m52xq-linux-6.6-compile-only
+          if-no-files-found: error
+          path: |
+            kernel/out/arch/arm64/boot/Image
+            kernel/out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
+            kernel/out/.config
