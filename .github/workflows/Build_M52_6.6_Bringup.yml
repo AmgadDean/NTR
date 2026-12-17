@@ -92,12 +92,12 @@ jobs:
           check_driver SENSORS_ET5XX drivers/fingerprint/et5xx-spi.c "ET5xx fingerprint SPI driver"
           if [ "$ready" -eq 1 ]; then
             echo "M52_REQUIRED_DRIVERS_READY=true" >> "$GITHUB_OUTPUT"
-            echo "M52 driver readiness: required display/touch drivers detected" >> "$GITHUB_STEP_SUMMARY"
+            echo "M52 driver readiness: required display, touch, battery/charging and fingerprint drivers detected" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "M52_REQUIRED_DRIVERS_READY=false" >> "$GITHUB_OUTPUT"
             {
               echo "M52 driver readiness: BLOCKED"
-              echo "Compile-only success does not establish working M52 display or touch."
+              echo "Compile-only success does not establish runtime operation or One UI compatibility."
               cat "$report"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -114,16 +114,16 @@ jobs:
             drivers/gpu/drm/panel/panel-samsung-s6e3fc3.o \
             drivers/input/sec_input/stm/stm_i2c.o \
             drivers/input/sec_input/stm/stm_core.o \
-            drivers/input/sec_input/synaptics/synaptics_core.o \\
-            drivers/mfd/sm/sm5714/sm5714_core.o \\
-            drivers/mfd/sm/sm5714/sm5714-irq.o \\
-            drivers/battery/charger/sm5714_charger/sm5714_charger.o \\
-            drivers/battery/charger/sm5714_charger/sm5714_charger_oper.o \\
-            drivers/battery/fuelgauge/sm5714_fuelgauge/sm5714_fuelgauge.o \\
-            drivers/battery/common/sec_battery.o \\
-            drivers/battery/common/sec_battery_dt.o \\
-            drivers/fingerprint/fingerprint_common_qcom.o \\
-            drivers/fingerprint/et5xx-spi.o \\
+            drivers/input/sec_input/synaptics/synaptics_core.o \
+            drivers/mfd/sm/sm5714/sm5714_core.o \
+            drivers/mfd/sm/sm5714/sm5714-irq.o \
+            drivers/battery/charger/sm5714_charger/sm5714_charger.o \
+            drivers/battery/charger/sm5714_charger/sm5714_charger_oper.o \
+            drivers/battery/fuelgauge/sm5714_fuelgauge/sm5714_fuelgauge.o \
+            drivers/battery/common/sec_battery.o \
+            drivers/battery/common/sec_battery_dt.o \
+            drivers/fingerprint/fingerprint_common_qcom.o \
+            drivers/fingerprint/et5xx-spi.o \
             drivers/fingerprint/et5xx-spi_data_transfer.o; do
             test -s "out/$object" || {
               echo "Required M52 driver object missing: $object"
