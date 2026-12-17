@@ -1,6 +1,6 @@
 # Linux 6.6 M52xq port audit
 
-Status: first compile-only Linux 6.6 build passed; hardware/One UI compatibility remains unproven.
+Status: first compile-only Linux 6.6 build passed; hardware/One UI compatibility remains unproven. No bootable artifact exists.
 
 ## Target
 
@@ -17,7 +17,7 @@ Status: first compile-only Linux 6.6 build passed; hardware/One UI compatibility
 - Kernel Makefile: Linux 6.6.144
 - Repository parent: `LineageOS/android_kernel_qcom_sm8750`
 
-The candidate contains M52-specific device-tree and configuration paths, plus Samsung battery, touchscreen, display, fingerprint, vibrator and other device support. The presence of these files is not proof of full hardware or One UI compatibility.
+The candidate contains M52-specific DTS and config paths, but the first successful build only proves that the selected kernel and DTS targets compile. It does not prove that the candidate contains the Samsung vendor drivers required by the M52 firmware.
 
 ## CI bring-up result
 
@@ -28,28 +28,57 @@ The candidate contains M52-specific device-tree and configuration paths, plus Sa
 - Result: kernel Image and M52 DTB compile steps succeeded; compile-only artifact uploaded.
 - This is not a flashable package and has not been booted on hardware.
 
-## Confirmed integration blockers
+## Confirmed hardware-driver gaps
 
-1. **Display panel mismatch:** the M52 DTS declares `samsung,s6e3hab-amb667an01`, but the candidate panel Makefile exposes `DRM_PANEL_SAMSUNG_S6E3FC3` and does not expose a `DRM_PANEL_SAMSUNG_S6E3HAB` build target. The config fragment's `CONFIG_DRM_PANEL_SAMSUNG_S6E3HAB=y` therefore does not establish that a matching panel driver is built. A compatible panel driver and its correct Kconfig wiring must be identified before display support can be considered viable.
+### 1. Display panel
 
-2. **Touchscreen config symbols:** the fragment enables `CONFIG_TOUCHSCREEN_STM` and `CONFIG_TOUCHSCREEN_SYNAPTICS`, but those exact symbols are not present in the candidate touchscreen Kconfig. The Novatek symbol `CONFIG_TOUCHSCREEN_NT36XXX` is present and has a Makefile entry. The STM and Synaptics DT nodes therefore need a real matching driver/configuration or must be treated as unsupported; successful compilation does not validate touch.
+The M52 DTS declares `samsung,s6e3hab-amb667an01`. The candidate's DRM panel drivers include Samsung S6E3HA2 and S6E3FC3, but neither advertises the M52 panel's exact compatible string. A similarly named controller is not sufficient evidence that its init sequence, timings, brightness, DSI mode, or Samsung display features match.
 
-3. **Permissive SELinux defaults:** the upstream M52 fragment sets `CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y`, and the common DTS has permissive boot arguments. The NTR bring-up workflow strips/disables the Kconfig option and rewrites the common DTS bootargs to enforcing for its compile-only test. This must be preserved in any future integration.
+The known M52 vendor kernel has a dedicated Samsung display implementation:
+- https://github.com/LineageOS/android_kernel_samsung_sm7325/tree/9f7591664c86d438f729cf3cad888a11745a8fcf/techpack/display/msm/samsung/S6E3HAB_AMB667AN01
+- Its panel is wired through Samsung's MSM display techpack, not the candidate's generic DRM panel framework.
 
-4. **Vendor ABI and boot packaging:** the candidate is based on a Qualcomm SM8750/LineageOS tree. Samsung One UI vendor module ABI, required Samsung hooks/interfaces, boot/vendor_boot/dtbo layout, firmware loading and userspace expectations remain unaudited.
+Porting this panel is therefore a display-stack integration task, not just adding a Kconfig symbol. Do not substitute S6E3HA2 or S6E3FC3 without hardware-specific proof.
 
-5. **Config fragments can silently ignore unknown symbols:** a successful build alone is not evidence that every requested M52 feature was selected. The final configuration must be audited against actual Kconfig definitions and the generated `.config`.
+### 2. STM touchscreen
 
-## Porting sequence
+The M52 DTS node uses `compatible = "stm,stm_ts"`. The candidate has the generic upstream `stmfts.c` driver, but its OF match is only `st,stmfts`; it is not the Samsung M52 driver and does not bind to the M52 DTS compatible.
+
+The known M52 vendor kernel has a separate Samsung driver under:
+- https://github.com/LineageOS/android_kernel_samsung_sm7325/tree/9f7591664c86d438f729cf3cad888a11745a8fcf/drivers/input/sec_input/stm
+
+Its Kconfig symbol is `CONFIG_TOUCHSCREEN_STM`. This Samsung driver and its dependencies need a deliberate Linux 6.6 port.
+
+### 3. Synaptics touchscreen
+
+The M52 DTS node uses `compatible = "synaptics,synaptics_ts"`. The candidate does not contain the Samsung `drivers/input/sec_input/synaptics` implementation required by the M52 vendor stack.
+
+The known M52 vendor implementation is here:
+- https://github.com/LineageOS/android_kernel_samsung_sm7325/tree/9f7591664c86d438f729cf3cad888a11745a8fcf/drivers/input/sec_input/synaptics
+
+Its `CONFIG_TOUCHSCREEN_SYNAPTICS` option is not interchangeable with a generic touchscreen driver. It must be ported with the Samsung sec_input framework and its dependencies.
+
+### 4. Novatek touchscreen
+
+The M52 DTS also declares `compatible = "novatek,NVT-ts"`. The candidate contains generic Novatek touchscreen code and an NT36XXX driver, but that alone does not prove compatibility with the M52 controller, its protocol, firmware, GPIO sequence, or Samsung integration. Validate the exact device ID and driver match before enabling this node.
+
+## Other confirmed risks
+
+1. **Permissive SELinux defaults:** the upstream M52 fragment sets `CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y`, and the common DTS has permissive boot arguments. The NTR bring-up workflow strips/disables the Kconfig option and rewrites the common DTS bootargs to enforcing for its compile-only test. Preserve enforcing mode in all future work.
+2. **Vendor ABI and boot packaging:** the candidate is based on a Qualcomm SM8750/LineageOS tree. Samsung One UI vendor module ABI, required Samsung hooks/interfaces, boot/vendor_boot/dtbo layout, firmware loading and userspace expectations remain unaudited.
+3. **Config fragments can silently ignore unknown symbols:** a successful build alone is not evidence that every requested M52 feature was selected. Audit the final generated `.config` and fail CI on required symbols that are absent or unresolved.
+
+## Recommended porting sequence
 
 1. Keep this work isolated from `mck-oneui` and `upgrade/susfs-v2.4.0-m52-5.4`.
-2. Audit all M52 config symbols against candidate Kconfig/Makefiles; remove stale symbols and fail CI on unexpected config omissions.
-3. Resolve the M52 display panel and touchscreen driver matches before any boot-image work.
-4. Audit device-tree bindings, regulator/GPIO assignments, storage, USB, audio, sensors, fingerprint, battery/charging and thermal paths against the M52 stock firmware.
-5. Establish a reproducible strict-SELinux build and verify Image, DTBs, modules and boot/vendor_boot packaging.
-6. Compare Samsung One UI interfaces and module compatibility against the exact M52 firmware baseline.
-7. Only after the clean baseline is validated, consider BakaSU/SuSFS integration as a separate stage.
-8. Do not flash an experimental image until image layout and a tested recovery/rollback path are validated.
+2. Audit every M52 config symbol against candidate Kconfig/Makefiles and the generated `.config`.
+3. Port the Samsung sec_input framework and exact STM/Synaptics M52 drivers to Linux 6.6, including required common dependencies. Validate the Novatek driver separately.
+4. Decide whether to port the Samsung MSM display techpack or implement a proper DRM panel driver for the exact S6E3HAB/AMB667AN01 panel. Do not use a similarly named panel as a shortcut.
+5. Audit device-tree bindings, regulator/GPIO assignments, storage, USB, audio, sensors, fingerprint, battery/charging and thermal paths against M52 stock firmware.
+6. Establish strict-SELinux build and verify Image, DTBs, modules and boot/vendor_boot packaging.
+7. Compare Samsung One UI interfaces and module compatibility against the exact M52 firmware baseline.
+8. Only after a clean baseline is validated, consider BakaSU/SuSFS integration as a separate stage.
+9. Do not flash an experimental image until image layout and a tested recovery/rollback path are validated.
 
 ## Safety rule
 
