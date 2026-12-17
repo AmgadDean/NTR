@@ -58,8 +58,8 @@ jobs:
             default n
           EOF
           cat > drivers/muic/common/Makefile <<'EOF'
-          obj-$(CONFIG_MUIC_NOTIFIER) += common_muic.o
-          common_muic-y := muic-core.o muic_notifier.o muic_param.o
+          # These isolated providers are built directly into vmlinux for this test.
+          obj-y += muic-core.o muic_notifier.o muic_param.o
           EOF
           sed -i '$i source "drivers/muic/common/Kconfig"' drivers/Kconfig
           echo 'obj-y += muic/common/' >> drivers/Makefile
@@ -160,7 +160,6 @@ jobs:
           test -s out/arch/arm64/boot/Image
           test -s out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
           for object in \
-            drivers/muic/common/common_muic.o \
             drivers/muic/common/muic-core.o \
             drivers/muic/common/muic_notifier.o \
             drivers/muic/common/muic_param.o \
