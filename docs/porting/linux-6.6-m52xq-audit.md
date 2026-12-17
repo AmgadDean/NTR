@@ -108,3 +108,20 @@ Run #15 (https://github.com/AmgadDean/NTR/actions/runs/50090383686) stopped in t
 This branch is experimental. The known-good Linux 5.4.302 kernel and tested SuSFS v2.4.0 branch remain independent rollback options. No Linux 6.6 build is approved for device flashing by this audit.
 
 CI compile-only validation is wired through the branch-specific workflow.
+
+
+### MUIC provider source inventory (follow-up audit)
+
+A second pass compared the M52 stock provider implementations with the pinned 6.6 candidate:
+
+- Stock drivers/muic/common/Makefile builds a composite common_muic from muic-core.o, muic_notifier.o and muic_param.o; muic_sysfs.o is conditional on CONFIG_MUIC_COMMON_SYSFS. The stock common Kconfig defines USE_MUIC, MUIC_NOTIFIER, MUIC_HV, and MUIC_SUPPORT_PDIC. The candidate has only the M52-selected public headers under include/linux/muic/common/; the provider directory and its Kconfig/Makefile are absent.
+- The stock common core is not just a notifier shim: it exports MUIC platform-data callbacks and AFC voltage/hiccup helpers, initializes Samsung switch/sysfs-facing devices, and registers dock/cable-data notifier clients. Importing it requires matching Samsung class, switch, factory-parameter, AFC and platform-data interfaces.
+- The stock M52 PDIC provider is drivers/usb/typec/common/pdic_notifier.c; its notifier ABI is Samsung-specific. The 6.6 candidate has the public PDIC notifier header but no provider source at that path.
+- The stock Type-C manager provider is drivers/usb/typec/manager/usb_typec_manager_notifier.c. It is a substantially larger combined notification implementation, not a small generic notifier wrapper. The candidate has the manager public header but no provider source at the stock path. Do not substitute upstream generic Type-C notifier code for this Samsung ABI.
+- The stock VBUS provider is drivers/usb/common/vbus_notifier/vbus_notifier.c; the candidate has the public VBUS header but no provider source at the stock path.
+- The candidate does contain drivers/battery/common/sec_pd.c, but that is the Samsung SEC PD/PDO helper implementation, not a replacement for the PDIC notifier provider or Type-C manager event broker. Presence of this file does not close the notifier gap.
+- Stock MUIC sysfs is a separate optional source (muic_sysfs.c) and should remain disabled until the Samsung sec-class/device and attribute ABI is audited. The first bring-up should avoid enabling optional sysfs/factory integrations unless their exact dependencies are present.
+
+**Port decision:** do not copy the stock MUIC framework or SM5714 driver yet. The missing provider set spans three Samsung event brokers (MUIC, PDIC/manager, VBUS), with public headers already present in 6.6 but no matching implementations. The next safe unit of work is to diff each stock provider's public structures, exported symbols, Kconfig dependencies and call sites against candidate 6.6, then port one provider at a time behind disabled-by-default Kconfig options. Start with the smallest self-contained MUIC notifier implementation only if its header ABI and dependencies match exactly; otherwise port the shared provider dependencies first. Keep MUIC_SM5714, MUIC_SUPPORT_PDIC, AFC/QC, and Type-C event integration disabled until the full provider chain links and object/symbol checks pass.
+
+This is source-inventory evidence only. No MUIC code was copied, no Kconfig option was enabled, and no charging/accessory behavior has been tested on hardware.
