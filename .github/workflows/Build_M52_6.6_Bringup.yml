@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/Build_M52_6.6_Bringup.yml
       - docs/porting/linux-6.6-m52xq-audit.md
+      - porting/linux-6.6/muic/**
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +27,28 @@ jobs:
           ref: b678a42d44e2d575b7fab550ba3d8bd04092c61f
           path: kernel
           fetch-depth: 1
+      - name: Stage isolated M52 MUIC notifier provider
+        working-directory: kernel
+        run: |
+          set -euxo pipefail
+          mkdir -p drivers/muic/common
+          cp "$GITHUB_WORKSPACE/porting/linux-6.6/muic/muic_notifier.c" drivers/muic/common/
+          cat > drivers/muic/common/Kconfig <<'EOF'
+          config USE_MUIC
+            bool "Samsung MUIC framework"
+            depends on I2C
+            default n
+
+          config MUIC_NOTIFIER
+            tristate "Samsung MUIC notifier (isolated port test)"
+            depends on USE_MUIC
+            default n
+          EOF
+          cat > drivers/muic/common/Makefile <<'EOF'
+          obj-$(CONFIG_MUIC_NOTIFIER) += muic_notifier.o
+          EOF
+          sed -i '/^endmenu$/i source "drivers/muic/common/Kconfig"' drivers/Kconfig
+          echo 'obj-y += muic/common/' >> drivers/Makefile
       - name: Prepare enforcing M52 configuration
         working-directory: kernel
         run: |
@@ -35,11 +58,18 @@ jobs:
           cat >> /tmp/m52xq-enforcing.config <<'EOF'
           CONFIG_INPUT=y
           CONFIG_I2C=y
+          CONFIG_USE_MUIC=y
+          CONFIG_MUIC_NOTIFIER=y
           EOF
           make O=out ARCH=arm64 LLVM=-18 gki_defconfig
           scripts/kconfig/merge_config.sh -m -O out out/.config \
             /tmp/m52xq-enforcing.config
           scripts/config --file out/.config --disable SECURITY_SELINUX_ALWAYS_PERMISSIVE
+          scripts/config --file out/.config --disable PDIC_NOTIFIER
+          scripts/config --file out/.config --disable PDIC_SLSI_NON_MCU
+          scripts/config --file out/.config --disable MUIC_SM5504_POGO
+          scripts/config --file out/.config --disable SEC_FACTORY
+          scripts/config --file out/.config --disable MUIC_COMMON_SYSFS
           make O=out ARCH=arm64 LLVM=-18 olddefconfig
           if grep -q '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y' out/.config; then
             echo "Refusing to build with always-permissive SELinux"
@@ -53,7 +83,7 @@ jobs:
             echo "Refusing to build with permissive SELinux boot arguments"
             exit 1
           fi
-          grep -E 'CONFIG_(ARCH_YUPIK|SEC_M52XQ_PROJECT|MACH_M52XQ_EUR_OPEN)=' out/.config || true
+          grep -E 'CONFIG_(ARCH_YUPIK|SEC_M52XQ_PROJECT|MACH_M52XQ_EUR_OPEN|USE_MUIC|MUIC_NOTIFIER|DRV_SAMSUNG)=' out/.config || true
       - name: Audit required M52 driver readiness
         working-directory: kernel
         run: |
@@ -116,6 +146,7 @@ jobs:
           test -s out/arch/arm64/boot/Image
           test -s out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
           for object in \
+            drivers/muic/common/muic_notifier.o \
             drivers/gpu/drm/panel/panel-samsung-s6e3fc3.o \
             drivers/input/sec_input/stm/stm_i2c.o \
             drivers/input/sec_input/stm/stm_core.o \
@@ -136,6 +167,12 @@ jobs:
             }
             echo "Built required driver object: $object" >> "$GITHUB_STEP_SUMMARY"
           done
+          nm -u out/drivers/muic/common/muic_notifier.o > "$GITHUB_WORKSPACE/muic-notifier-undefined-symbols.txt"
+          if grep -Eq 'pdic_notifier|manager_notifier|vbus_notifier|muic_pdic' "$GITHUB_WORKSPACE/muic-notifier-undefined-symbols.txt"; then
+            echo "Unexpected PDIC/Type-C/VBUS dependency in isolated MUIC notifier object"
+            cat "$GITHUB_WORKSPACE/muic-notifier-undefined-symbols.txt"
+            exit 1
+          fi
           cp out/.config out/config.final.txt
           echo "Required M52 driver objects: compiled" > "$GITHUB_WORKSPACE/m52-driver-build-readiness.txt"
       - name: Upload compile-only bring-up outputs
@@ -149,3 +186,4 @@ jobs:
             kernel/out/config.final.txt
             m52-driver-readiness.txt
             m52-driver-build-readiness.txt
+            muic-notifier-undefined-symbols.txt
