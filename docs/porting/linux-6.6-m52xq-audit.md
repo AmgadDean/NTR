@@ -234,3 +234,27 @@ The stock SM7325/M52 implementation was re-opened from `JingMatrix/samsung_sm732
 The compile-only common-provider success does not close these hardware dependencies. In particular, do not enable `MUIC_SM5714`, `MUIC_SUPPORT_PDIC`, AFC/QC operation, or charger behavior in the M52 config. The candidate's missing Android switch interface, missing provider implementations and unverified differences in the M52 MUIC public ABI remain blockers. Before staging even a disabled-by-default hardware-driver compile target, compare the full stock `sm5714-muic.h` and register headers against the candidate, enumerate all external symbols in the three source files, map each to a real candidate provider, and identify 6.6 API changes. Any first compile test must use an isolated overlay and must not enable the driver in the device configuration.
 
 This is an audit result only; no SM5714 MUIC hardware source has been added to the candidate or NTR kernel tree, and no device behavior is validated.
+
+
+### SM5714 MUIC header comparison: register/MFD ABI matches, common MUIC ABI remains a blocker
+
+The stock M52 implementation at `JingMatrix/samsung_sm7325` was compared with candidate `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6` at pinned candidate commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`. The stock tree was inspected at commit `0538cd9fa9ac90e9fa2582849c2df90640f2e3eb`.
+
+Exact blob comparisons:
+
+- `include/linux/muic/sm/sm5714/sm5714-muic.h`: identical stock and candidate blob SHA `5abbf65b3e4cf463adfeeb52b13a0d105ba37e74`. The chip-specific register definitions, MUIC data structure and function declarations therefore match byte-for-byte at these revisions.
+- `include/linux/mfd/sm/sm5714/sm5714.h`: identical blob SHA `0232ed07614f086a5c39034f95ae63cc2f854d88`.
+- `include/linux/mfd/sm/sm5714/sm5714-private.h`: identical blob SHA `0a4ea4a77579789054b22d1fae3a0ac4bb12c101`.
+
+This is useful positive evidence: no SM5714 chip-register/MFD header port is required at this stage. It does not prove that the candidate MFD implementation, IRQ wiring, regmap behavior or runtime power/charger behavior matches stock.
+
+The common MUIC ABI is still a material blocker. The stock `include/linux/muic/common/muic.h` (700 lines, blob SHA `daa9e0879fc2d5241df5e2510b6d534610b78989`) is not the file selected directly by the candidate's umbrella header. Candidate `include/linux/muic/common/muic.h` dispatches to model-specific headers; for M52 it selects `muic_a52sxq_m52xq.h` (682 lines, blob SHA `7dc01d8a3d04eddda8c0aff767e9cb61a6aa9c68`). Comparing the stock common header with this selected candidate M52 header reveals substantive ABI differences:
+
+- Stock declares AFC request-cause bits `AFC_REQUEST_MST` and `AFC_REQUEST_MFC`, and related request-cause APIs/inlines absent from the candidate M52 header.
+- Stock declares `enum driver_probe_flag` and a `driver_probe_flag` member absent from the candidate M52 header.
+- Stock includes M52 accessory enum values for `ATTACHED_DEV_WIRELESS_TA_MUIC` and `ATTACHED_DEV_LO_TA_MUIC`; the candidate has a different POGO enum form/placement and does not match the stock declarations.
+- These are public header/struct/enum differences. Do not copy the stock SM5714 driver and assume the identical chip header makes it ABI-safe; its includes pull in the selected M52 common MUIC definitions and the common providers already staged for the isolated compile test.
+
+The stock SM5714 MUIC driver Kconfig/Makefile and chip-specific header are present in the stock tree, but the candidate still has no corresponding `drivers/muic/sm/sm5714/` implementation/Kconfig/Makefile. The candidate's SM5714 MFD public headers are identical, while the candidate source/provider implementation and the common MUIC ABI still need an explicit symbol/API audit.
+
+Decision for this iteration: do not copy or enable `sm5714-muic.c`, `sm5714-muic-afc.c`, or `sm5714-muic-pdic.c` yet. Next, inspect the candidate SM5714 MFD implementation and enumerate the three stock MUIC source files' referenced symbols against actual candidate providers; then reconcile the common M52 MUIC enum/struct/API differences without silently changing the working compile-only overlay. Any driver compile must remain a separate disabled-by-default test, with AFC/QC, PDIC/Type-C/VBUS and charging behavior disabled. No hardware source was added and no runtime behavior was tested.
