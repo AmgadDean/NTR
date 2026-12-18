@@ -398,3 +398,17 @@ The stock M52 device-tree and direct MUIC caller were checked for evidence that 
 **Decision:** keep `CONFIG_SEC_PARAM` disabled and do not port or call the provider. Before a write-capable implementation, obtain the matching M52 firmware's partition map and fstab/ueventd configuration, confirm the actual `param` partition size and symlink, and compare the persistent structure size/field offsets under the exact M52 build configuration. A read-only diagnostic should precede any write test; no AFC-disable or factory parameter writes should be used as the first validation.
 
 No driver, Kconfig, Makefile, device-tree, or kernel config was changed. This pass is source-level only; no partition was read or written and no build was run.
+
+### Android switch class caller audit (2026-12-18)
+
+The stock Android switch provider and first-stage MUIC consumers were rechecked before any Linux 6.6 port:
+
+- Stock `drivers/switch/switch_class.c` implements a global `switch` class, registers one device per `switch_dev`, exposes read-only `name` and `state` attributes, and sends `KOBJ_CHANGE` uevents carrying `SWITCH_NAME=<name>` and `SWITCH_STATE=<state>`. The stock `switch_dev` structure includes optional name/state formatting callbacks; preserve these semantics rather than implementing only a minimal state integer.
+- Stock M52 `drivers/switch/Makefile` builds `switch_class.o` under `CONFIG_SWITCH`; stock M52 defconfigs set `CONFIG_SWITCH=y` (recorded above). This is strong evidence that the ABI belongs in the target compatibility set.
+- The stock class has lifecycle defects that must not be copied: registration can leave a device behind on attribute setup failure; unregister destroys the device and then calls `dev_set_drvdata()` through the destroyed device pointer; teardown and concurrent state updates are not explicitly serialized. A 6.6 port needs correct unwind paths, device reference/lifetime handling, and synchronization around state and uevent generation.
+- The legacy `class_create(THIS_MODULE, "switch")` call must be converted to the Linux 6.6 `class_create("switch")` API. Keep externally visible class/device/attribute names and uevent variable spelling stable.
+- The stock SM5714 MUIC main source includes `linux/switch.h`, but targeted inspection found no direct `switch_dev_register()`, `switch_set_state()`, or `switch_get_state()` calls in that file; it invokes a platform `init_switch_dev_cb` callback during setup. The callback provider and all `struct switch_dev` registration sites still need a complete source-level inventory before wiring the class into 6.6.
+- GitHub indexed code search did not return usable caller results for the stock repository, so the absence of additional callers is not established. Do not infer that the class can be omitted based on the single MUIC file inspection.
+- Candidate Linux 6.6 still lacks both `include/linux/switch.h` and the Android switch class provider. Do not strip the include as a permanent fix, create a no-op shim, or enable `CONFIG_SWITCH` until implementation and callback ownership are resolved.
+
+**Decision:** retain Android switch class as a required compatibility target based on stock M52 defconfigs, but defer source integration until the complete set of registration/callback owners and target userspace expectations for switch device names/states are identified. No switch source or config was changed in this pass. No build was run and no flashable or bootable artifact was produced.
