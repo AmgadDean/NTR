@@ -104,7 +104,7 @@ void switch_set_state(struct switch_dev *sdev, int state)
 	if (sdev->print_name)
 		len = sdev->print_name(sdev, page);
 	else
-		len = sysfs_emit(page, "%s\\n", sdev->name);
+		len = sysfs_emit(page, "%s\n", sdev->name);
 	if (len < 0)
 		goto plain_uevent;
 	if (len && page[len - 1] == '\n')
@@ -115,7 +115,7 @@ void switch_set_state(struct switch_dev *sdev, int state)
 	if (sdev->print_state)
 		len = sdev->print_state(sdev, page);
 	else
-		len = sysfs_emit(page, "%d\\n", state);
+		len = sysfs_emit(page, "%d\n", state);
 	if (len < 0)
 		goto plain_uevent;
 	if (len && page[len - 1] == '\n')
