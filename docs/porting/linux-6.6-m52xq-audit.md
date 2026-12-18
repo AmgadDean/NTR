@@ -317,3 +317,26 @@ The AFC companion is not merely a passive helper: its exported functions request
 The PDIC companion is a separate and currently blocked path. It includes Samsung PDIC or Type-C manager notifier interfaces and battery notifier/SEC PD interfaces. Candidate header presence is not provider availability; the provider-source gaps recorded above remain. Keep `MUIC_SUPPORT_PDIC`, PDIC notifier, Type-C manager notifier and VBUS notifier paths disabled.
 
 **Decision:** do not add the stock SM5714 MUIC sources or a `MUIC_SM5714` Kconfig entry to the candidate tree yet. The safe next implementation step is to prepare a temporary, disabled-by-default compile harness for the primary detector source only, first auditing every unconditional include and external symbol and proving that no AFC/QC, PDIC, factory persistence or charger-control path is compiled. If the primary source cannot be built without deleting meaningful interfaces or adding fake providers, stop and record the blocker rather than manufacturing a green result. No driver source, device config, charging behavior or runtime integration was changed in this review.
+
+
+### Stock Android switch class and SEC parameter provider audit (2026-12-18)
+
+Inspected exact M52 stock sources and the pinned Linux 6.6 candidate tree.
+
+**Android switch class**
+- Stock M52 has `include/linux/switch.h` and `drivers/switch/switch_class.c`; the legacy API exposes `switch_dev_register()`, `switch_dev_unregister()`, `switch_get_state()` and `switch_set_state()`.
+- The candidate has neither the header nor the switch-class provider source at those paths.
+- This is a real interface gap, not a missing include that can safely be deleted. The SM5714 MUIC source uses the legacy switch interface for Android-facing accessory state/sysfs behavior. A local stub would allow compilation while silently removing that behavior, so it is not acceptable.
+- Porting the old switch class requires a deliberate Linux 6.6 API/lifetime/sysfs review and a decision whether the Android userspace ABI is still required by the target One UI userspace. No switch implementation was copied or enabled.
+
+**Samsung SEC parameter provider**
+- Stock M52 has `drivers/samsung/sec_param.c` and the `include/linux/sec_param.h` forwarding header plus `include/linux/samsung/sec_param.h` data/API declarations.
+- The candidate contains the SEC parameter headers, but the pinned candidate tree does not contain `drivers/samsung/sec_param.c`; its `drivers/samsung/Makefile` only builds `sec_class.o`. Thus header presence does not establish that the required `sec_set_param()` / related storage operations have a provider.
+- The stock provider accesses Samsung's dedicated `param` partition and contains older kernel file/address-limit handling. It must not be copied blindly into 6.6 or exercised without validating the M52 partition layout, write semantics, and modern kernel API conversion. The MUIC's AFC-disable persistence path must remain disabled until this is resolved.
+- The stock M52 parameter structure is persistent on-disk ABI. Do not change its field order, conditional layout, offsets, or write behavior as part of this port.
+
+**Decision / next dependency order**
+1. Treat Android switch class as a required userspace-ABI decision; either port and test the complete class or leave SM5714 MUIC blocked.
+2. Treat SEC parameter storage as a separate high-risk persistence port; audit the exact M52 stock partition layout and all callers before implementation.
+3. Keep AFC/QC, factory-mode writes, PDIC, VBUS notifications and MUIC hardware detection disabled until each provider is implemented and validated.
+4. No stock provider source was added to the candidate or NTR porting overlay in this step. No kernel configuration or runtime behavior changed.
