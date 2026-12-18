@@ -1,4 +1,5 @@
 name: "M52xq Linux 6.6 bring-up (compile only)"
+# Revalidate the switch provider after fixing its uevent string literals.
 on:
   push:
     branches:
