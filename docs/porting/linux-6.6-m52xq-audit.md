@@ -370,3 +370,16 @@ This pass inspected the exact stock implementations rather than relying only on 
 4. Keep the SEC parameter provider, switch class, SM5714 MUIC, AFC/QC and factory persistence out of the candidate build until those checks pass.
 
 No source code, Kconfig, Makefile, or device configuration was changed. This is documentation-only progress; no new build was run and no flashable or bootable artifact was produced.
+
+
+### M52 stock configuration cross-check (2026-12-18)
+
+The stock M52 EUR-open and SWA-INS defconfigs were located under `arch/arm64/configs/vendor/` and checked against the SEC parameter Kconfig:
+
+- Both stock M52 defconfigs set `CONFIG_SEC_PARAM=y` and `CONFIG_SEC_PARAM_SIZE=0xA00000` (10 MiB).
+- Both set `CONFIG_SWITCH=y`. This is strong evidence that the legacy Android switch class is part of the stock M52 kernel configuration, although matching userspace consumption still needs confirmation.
+- With the stock header's formula, the main SEC parameter structure begins at `0xA00000 - 0x100000 = 0x900000` (9 MiB) into the named parameter block. This is a derived stock-config offset, **not** proof that a candidate 6.6 device exposes the same block or path.
+- The candidate 6.6 `arch/arm64/configs/vendor/m52xq.config` contains no `CONFIG_SEC_PARAM`, `CONFIG_SEC_PARAM_SIZE`, or `CONFIG_SWITCH` setting. Its earlier successful compile therefore did not include either provider.
+- The stock `SEC_PARAM_SIZE` Kconfig default is also 10 MiB, but retain the explicit M52 defconfig value as the reference. Do not infer partition geometry from the Kconfig value alone; still verify the exact M52 firmware partition map and `/dev/block/bootdevice/by-name/param` symlink before any I/O.
+
+**Updated port decision:** SEC parameter storage is a real stock M52 feature with a known configured 10 MiB parameter block and a 9 MiB structure offset, but remains unported and unsafe to enable until the actual partition mapping and ABI checks are complete. The Android switch class is explicitly enabled in stock M52 defconfigs and should be treated as a required compatibility feature unless target One UI userspace testing proves otherwise. No config was enabled in the Linux 6.6 branch.
