@@ -7,6 +7,7 @@ on:
       - .github/workflows/Build_M52_6.6_Bringup.yml
       - docs/porting/linux-6.6-m52xq-audit.md
       - porting/linux-6.6/muic/**
+      - porting/linux-6.6/switch/**
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,15 +36,19 @@ jobs:
         working-directory: kernel
         run: |
           set -euxo pipefail
-          mkdir -p drivers/muic/common
+          mkdir -p drivers/muic/common drivers/switch
+          cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/switch/switch.h" include/linux/switch.h
+          cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/switch/switch_class.c" drivers/switch/switch_class.c
+          cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/switch/Kconfig" drivers/switch/Kconfig
+          cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/switch/Makefile" drivers/switch/Makefile
           cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic_notifier.c" drivers/muic/common/
           cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic-core.c" drivers/muic/common/
           cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic_param.c" drivers/muic/common/
           # Use the exact stock M52 MUIC header ABI in this isolated candidate overlay.
           cp "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/muic/muic_a52sxq_m52xq.h" include/linux/muic/common/muic_a52sxq_m52xq.h
-          # Android switch support is absent in this candidate; factory/switch paths stay disabled.
-          sed -i '/^#include <linux\/switch.h>$/d' drivers/muic/common/muic_notifier.c
-          sed -i '/^#include <linux\/switch.h>$/d' drivers/muic/common/muic-core.c
+          # Stage the Android switch provider and enable the real dock/uart3 ABI.
+          sed -i '$i source "drivers/switch/Kconfig"' drivers/Kconfig
+          echo 'obj-y += switch/' >> drivers/Makefile
           # With PDIC_NOTIFIER disabled, this destination is unused by __set_noti_cxt_dest().
           sed -i 's/PDIC_NOTIFY_DEV_PDIC/0/g' drivers/muic/common/muic_notifier.c
           cat > drivers/muic/common/Kconfig <<'EOF'
@@ -74,6 +79,7 @@ jobs:
           CONFIG_I2C=y
           CONFIG_USE_MUIC=y
           CONFIG_MUIC_NOTIFIER=y
+          CONFIG_SWITCH=y
           EOF
           make O=out ARCH=arm64 LLVM=-18 gki_defconfig
           scripts/kconfig/merge_config.sh -m -O out out/.config \
@@ -84,6 +90,7 @@ jobs:
           scripts/config --file out/.config --disable MUIC_SM5504_POGO
           scripts/config --file out/.config --disable SEC_FACTORY
           scripts/config --file out/.config --disable MUIC_COMMON_SYSFS
+          scripts/config --file out/.config --enable SWITCH
           make O=out ARCH=arm64 LLVM=-18 olddefconfig
           if grep -q '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y' out/.config; then
             echo "Refusing to build with always-permissive SELinux"
@@ -160,6 +167,7 @@ jobs:
           test -s out/arch/arm64/boot/Image
           test -s out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
           for object in \
+            drivers/switch/switch_class.o \
             drivers/muic/common/muic-core.o \
             drivers/muic/common/muic_notifier.o \
             drivers/muic/common/muic_param.o \
@@ -183,6 +191,7 @@ jobs:
             }
             echo "Built required driver object: $object" >> "$GITHUB_STEP_SUMMARY"
           done
+          nm -u out/drivers/switch/switch_class.o > "$GITHUB_WORKSPACE/switch-class-undefined-symbols.txt"
           nm -u out/drivers/muic/common/muic-core.o > "$GITHUB_WORKSPACE/muic-core-undefined-symbols.txt"
           nm -u out/drivers/muic/common/muic_notifier.o > "$GITHUB_WORKSPACE/muic-notifier-undefined-symbols.txt"
           nm -u out/drivers/muic/common/muic_param.o > "$GITHUB_WORKSPACE/muic-param-undefined-symbols.txt"
@@ -207,3 +216,4 @@ jobs:
             muic-notifier-undefined-symbols.txt
             muic-core-undefined-symbols.txt
             muic-param-undefined-symbols.txt
+            switch-class-undefined-symbols.txt
