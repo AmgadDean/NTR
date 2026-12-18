@@ -457,3 +457,18 @@ A tracked first-stage port has now been added under `porting/linux-6.6/switch/`:
 **Validation status:** workflow run #54 was queued after commit `7a2e5c8b496bd9efea8c883bfe6970933770aeeb` (run ID `50217957009`). Until that run completes, this is an unvalidated source port. Even if it compiles, it proves only the class provider and common MUIC core compile against the staged Linux 6.6 candidate; it does not validate Android userspace uevents/sysfs, dock/UART accessory behavior, or SM5714 MUIC hardware. The candidate repository itself has not been modified; these files are tracked in NTR and overlaid in CI.
 
 **Known follow-up review before runtime use:** verify all external switch-class callers and exact userspace state expectations; review callback/unregister concurrency and the case where registering `uart3` fails after `dock` registration; then integrate the common MUIC core only after its wider dependency set is mapped. Do not enable factory-only switch devices, AFC, PDIC, Type-C, VBUS, or SEC-param write paths in this step.
+
+### Android switch and common MUIC provider compile validation (2026-12-18)
+
+The corrected provider and the current isolated MUIC overlay have now passed the Linux 6.6 compile-only workflow.
+
+- Validation workflow run: [50223471328](https://github.com/AmgadDean/NTR/actions/runs/50223471328), conclusion: success.
+- Candidate source remains pinned to `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6` commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`.
+- The workflow generated `arch/arm64/boot/Image` and `qcom/sm7325-samsung-m52xq.dtb`.
+- Explicitly compiled and checked the Android switch provider, common MUIC core, MUIC notifier and parameter provider, and the previously enumerated M52 panel, STM/Synaptics touch, SM5714 MFD/charger/fuel-gauge, SEC battery and fingerprint objects.
+- The switch provider's prior Clang failure was caused by over-escaped newline/NUL character literals. These were corrected in commit `7e09137b7c521c7557b9273b4743b6d12ef8eaf8`; the successful workflow includes that correction.
+- This remains an overlay-based compile check. It does not mean the candidate upstream repository or the NTR kernel source branch contains a fully integrated Linux 6.6 source tree, and it does not validate runtime behavior or a boot image.
+
+**MUIC lifecycle review:** the common-core overlay now unwinds partial registration: if the second switch device fails, the first is unregistered; if cable-data notifier registration fails, the dock notifier is unregistered; error paths destroy the SEC MUIC device when created and unregister any switch devices that were successfully registered. Normal cleanup unregisters both notifier blocks before destroying the SEC device and switch devices. The compile job validates syntax/object generation only; failure injection and runtime notifier teardown ordering remain untested.
+
+**Next blockers:** obtain and audit the exact M52 Novatek touchscreen controller source rather than enabling the unrelated candidate Novatek driver; then complete the SM5714 MUIC driver dependency/ABI audit. Do not enable AFC/PDIC/Type-C/VBUS notifier paths, SEC-param writes, or generate a flashable artifact until those integrations and boot-layout requirements are verified.
