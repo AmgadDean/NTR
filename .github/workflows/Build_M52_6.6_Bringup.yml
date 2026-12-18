@@ -180,9 +180,18 @@ jobs:
         run: |
           set -euxo pipefail
           make -j2 O=out ARCH=arm64 LLVM=-18 \
-            Image qcom/sm7325-samsung-m52xq.dtb
+            Image modules qcom/sm7325-samsung-m52xq.dtb
           test -s out/arch/arm64/boot/Image
           test -s out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
+          make O=out ARCH=arm64 LLVM=-18 \
+            INSTALL_MOD_PATH="$GITHUB_WORKSPACE/module-root" modules_install
+          kernel_release="$(make -s O=out ARCH=arm64 LLVM=-18 kernelrelease)"
+          module_root="$GITHUB_WORKSPACE/module-root/lib/modules/$kernel_release"
+          test -d "$module_root"
+          mkdir -p "$GITHUB_WORKSPACE/release-assets"
+          cp out/arch/arm64/boot/Image "$GITHUB_WORKSPACE/release-assets/Image-m52xq"
+          cp out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb "$GITHUB_WORKSPACE/release-assets/dtb-m52xq"
+          tar -C "$module_root" -czf "$GITHUB_WORKSPACE/release-assets/modules-m52xq.tar.gz" .
           for object in \
             drivers/switch/switch_class.o \
             drivers/muic/common/muic-core.o \
@@ -228,6 +237,9 @@ jobs:
           path: |
             kernel/out/arch/arm64/boot/Image
             kernel/out/arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dtb
+            release-assets/Image-m52xq
+            release-assets/dtb-m52xq
+            release-assets/modules-m52xq.tar.gz
             kernel/out/config.final.txt
             m52-driver-readiness.txt
             m52-driver-build-readiness.txt
