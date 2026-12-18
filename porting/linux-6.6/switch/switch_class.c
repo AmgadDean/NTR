@@ -6,6 +6,7 @@
  * device/class APIs and safe registration/unregistration error handling.
  */
 #include <linux/device.h>
+#include <linux/gfp.h>
 #include <linux/err.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
@@ -78,45 +79,55 @@ void switch_set_state(struct switch_dev *sdev, int state)
 	char name_buf[128];
 	char state_buf[128];
 	char *envp[] = { name_buf, state_buf, NULL };
-	char name_value[96];
-	char state_value[96];
+	char *page;
 	ssize_t len;
 	int changed;
 
-	if (!sdev || !sdev->dev)
+	if (!sdev)
 		return;
 
 	mutex_lock(&sdev->lock);
+	if (!sdev->dev)
+		goto out;
+
 	changed = sdev->state != state;
 	if (!changed)
 		goto out;
 
 	sdev->state = state;
+	page = (char *)get_zeroed_page(GFP_KERNEL);
+	if (!page) {
+		kobject_uevent(&sdev->dev->kobj, KOBJ_CHANGE);
+		goto out;
+	}
 
 	if (sdev->print_name)
-		len = sdev->print_name(sdev, name_value);
+		len = sdev->print_name(sdev, page);
 	else
-		len = sysfs_emit(name_value, "%s\n", sdev->name);
+		len = sysfs_emit(page, "%s\\n", sdev->name);
 	if (len < 0)
 		goto plain_uevent;
-	if (len && name_value[len - 1] == '\n')
-		name_value[len - 1] = '\0';
-	snprintf(name_buf, sizeof(name_buf), "SWITCH_NAME=%s", name_value);
+	if (len && page[len - 1] == '\\n')
+		page[len - 1] = '\\0';
+	scnprintf(name_buf, sizeof(name_buf), "SWITCH_NAME=%s", page);
 
+	memset(page, 0, PAGE_SIZE);
 	if (sdev->print_state)
-		len = sdev->print_state(sdev, state_value);
+		len = sdev->print_state(sdev, page);
 	else
-		len = sysfs_emit(state_value, "%d\n", state);
+		len = sysfs_emit(page, "%d\\n", state);
 	if (len < 0)
 		goto plain_uevent;
-	if (len && state_value[len - 1] == '\n')
-		state_value[len - 1] = '\0';
-	snprintf(state_buf, sizeof(state_buf), "SWITCH_STATE=%s", state_value);
+	if (len && page[len - 1] == '\\n')
+		page[len - 1] = '\\0';
+	scnprintf(state_buf, sizeof(state_buf), "SWITCH_STATE=%s", page);
 
 	kobject_uevent_env(&sdev->dev->kobj, KOBJ_CHANGE, envp);
+	free_page((unsigned long)page);
 	goto out;
 
 plain_uevent:
+	free_page((unsigned long)page);
 	kobject_uevent(&sdev->dev->kobj, KOBJ_CHANGE);
 out:
 	mutex_unlock(&sdev->lock);
@@ -171,15 +182,21 @@ EXPORT_SYMBOL_GPL(switch_dev_register);
 
 void switch_dev_unregister(struct switch_dev *sdev)
 {
+	struct device *dev;
+
 	if (!sdev || !sdev->dev)
 		return;
 
-	mutex_lock(&switch_class_lock);
+	/* Stop new sysfs callbacks before invalidating the device pointer. */
 	device_remove_file(sdev->dev, &dev_attr_name);
 	device_remove_file(sdev->dev, &dev_attr_state);
-	device_destroy(switch_class, MKDEV(0, sdev->index));
+
+	mutex_lock(&sdev->lock);
+	dev = sdev->dev;
 	sdev->dev = NULL;
-	mutex_unlock(&switch_class_lock);
+	if (dev)
+		device_destroy(switch_class, MKDEV(0, sdev->index));
+	mutex_unlock(&sdev->lock);
 }
 EXPORT_SYMBOL_GPL(switch_dev_unregister);
 
