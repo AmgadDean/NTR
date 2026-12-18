@@ -69,6 +69,16 @@ jobs:
           EOF
           sed -i '$i source "drivers/muic/common/Kconfig"' drivers/Kconfig
           echo 'obj-y += muic/common/' >> drivers/Makefile
+          # Compile only the Novatek NT36xxx core first; defer procfs, MP tests,
+          # manufacturing diagnostics, and boot-time firmware update hooks.
+          sed -i \
+            -e 's/^#define NVT_TOUCH_PROC 1/#define NVT_TOUCH_PROC 0/' \
+            -e 's/^#define NVT_TOUCH_EXT_PROC 1/#define NVT_TOUCH_EXT_PROC 0/' \
+            -e 's/^#define NVT_TOUCH_MP 1/#define NVT_TOUCH_MP 0/' \
+            -e 's/^#define BOOT_UPDATE_FIRMWARE 1/#define BOOT_UPDATE_FIRMWARE 0/' \
+            drivers/input/touchscreen/nt36xxx/nt36xxx.h
+          sed -i 's/^nvt_36xxx-y := .*/nvt_36xxx-y := nt36xxx.o/' \
+            drivers/input/touchscreen/nt36xxx/Makefile
       - name: Prepare enforcing M52 configuration
         working-directory: kernel
         run: |
@@ -81,6 +91,8 @@ jobs:
           CONFIG_USE_MUIC=y
           CONFIG_MUIC_NOTIFIER=y
           CONFIG_SWITCH=y
+          CONFIG_INPUT_TOUCHSCREEN=y
+          CONFIG_TOUCHSCREEN_NT36XXX=y
           EOF
           make O=out ARCH=arm64 LLVM=-18 gki_defconfig
           scripts/kconfig/merge_config.sh -m -O out out/.config \
@@ -91,6 +103,7 @@ jobs:
           scripts/config --file out/.config --disable MUIC_SM5504_POGO
           scripts/config --file out/.config --disable SEC_FACTORY
           scripts/config --file out/.config --disable MUIC_COMMON_SYSFS
+          scripts/config --file out/.config --disable NOVATEK_TRUSTED_TOUCH
           scripts/config --file out/.config --enable SWITCH
           make O=out ARCH=arm64 LLVM=-18 olddefconfig
           if grep -q '^CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE=y' out/.config; then
@@ -136,6 +149,7 @@ jobs:
           check_driver INPUT_SEC_INPUT drivers/input/sec_input/sec_input.h "Samsung SEC input framework"
           check_driver I2C drivers/i2c "I2C core prerequisite"
           check_driver TOUCHSCREEN_SYNAPTICS drivers/input/sec_input/synaptics "Samsung Synaptics touchscreen"
+          check_driver TOUCHSCREEN_NT36XXX drivers/input/touchscreen/nt36xxx "M52 Novatek NT36xxx touchscreen"
           check_driver MFD_SM5714 drivers/mfd/sm/sm5714/sm5714_core.c "SM5714 MFD core"
           check_driver CHARGER_SM5714 drivers/battery/charger/sm5714_charger/sm5714_charger.c "SM5714 charger"
           check_driver FUELGAUGE_SM5714 drivers/battery/fuelgauge/sm5714_fuelgauge/sm5714_fuelgauge.c "SM5714 fuel gauge"
@@ -176,6 +190,8 @@ jobs:
             drivers/input/sec_input/stm/stm_i2c.o \
             drivers/input/sec_input/stm/stm_core.o \
             drivers/input/sec_input/synaptics/synaptics_core.o \
+            drivers/input/touchscreen/nt36xxx/nt36xxx.o \
+            drivers/input/touchscreen/nt36xxx/nvt_36xxx.o \
             drivers/mfd/sm/sm5714/sm5714_core.o \
             drivers/mfd/sm/sm5714/sm5714-irq.o \
             drivers/battery/charger/sm5714_charger/sm5714_charger.o \
