@@ -568,3 +568,23 @@ This is an integration checklist, not a claim that One UI 8 is already boot-test
 
 - The pinned Linux 6.6 candidate's Qualcomm DTS Makefile lists `sm7325-samsung-m52xq.dtb` but contains no M52 DTBO target. The UN1CA integration script expects a separate `dtbo-m52xq.img` and writes it to the DTBO partition. Do not fabricate an empty DTBO or substitute the DTB; the correct M52 overlay set must be recovered from the matching stock/ROM device-tree source and validated against the M52 board revision.
 - The NTR bring-up workflow now additionally builds `modules`, runs `modules_install`, and stages UN1CA-compatible `Image-m52xq`, `dtb-m52xq`, and `modules-m52xq.tar.gz` assets. This is still a validation artifact; it is not a publishable release until the DTBO and boot/vendor_boot repack gates are met.
+
+
+### M52 stock DTBO source recovery and artifact inspection (2026-12-18)
+
+The stock M52 device-tree source repository contains the missing **regional/revision DTBO source set**. This advances the DTBO investigation, but does not yet produce a compatible Linux 6.6 DTBO binary.
+
+- Source: `AmgadDean/m52-ost`, branch `sep-15/stock`, directory `arch/arm64/boot/dts/samsung/m52/m52xq/`.
+- Its M52 Makefile declares 15 DTBO variants: EUR-open, CIS-Serbia, and SWA-INS, each for hardware revisions r00, r01, r02, r03 and r05.
+- The Makefile explicitly builds these as Qualcomm overlays against `../../../vendor/qcom/yupik.dtb` when `CONFIG_BUILD_ARM64_DT_OVERLAY=y`. This base-DTB relationship is essential: compiling an overlay against the unrelated candidate M52 Linux 6.6 DTB, or replacing the stock base DTB with the candidate's simplified DTB, is not validated and may break overlay fixups/targets.
+- Inspected r05 sources for all three regional families. They identify board ID `<0x22 0x5>`, hardware revision range 5 through 0x20, and select `qcom,i2c-touch-active = "novatek,NVT-ts"` with the Novatek node. The EUR-open r05 source therefore is not the only stock region variant with the Novatek selector; CIS-Serbia and SWA-INS r05 sources also show it.
+- The stock source directory provides DTS source, not a ready-to-use `dtbo-m52xq.img` release artifact. Its full Qualcomm overlay build environment, base Yupik DTB, Samsung-specific dtc/fixup conventions, and correct board/region selection still need to be reproduced and validated.
+
+**Packaging artifact inspection — run #71 (ID 50244529916):**
+- Downloaded artifact `m52xq-linux-6.6-compile-only` (artifact ID `17204742317`, 62,871,748 bytes). ZIP integrity and file listing succeeded.
+- It contains Image (37,943,808 bytes), M52 DTB (159,737 bytes), and `modules-m52xq.tar.gz` (31,002,096 bytes), plus final config and readiness/undefined-symbol reports.
+- The module archive contains 97 `.ko` files and generated `modules.dep`, `modules.alias`, `modules.order`, `modules.softdep`, and binary metadata. The archive is structured for UN1CA's extraction into `/lib/modules` (the customize script creates that directory and extracts the archive there).
+- This inspection confirms the archive is present and structurally populated; it does not prove module ABI compatibility with stock M52 vendor blobs, correct runtime loading order, or device operation. Several candidate modules are generic GKI/test modules, so the eventual release config should be reviewed to avoid shipping unnecessary test modules.
+- The UN1CA `customize.sh` explicitly replaces boot Image, vendor_boot DTB, DTBO partition image, and vendor ramdisk `/lib/modules`; therefore the missing DTBO and boot/vendor_boot repack validation remain hard blockers.
+
+**Next gate:** select the matching M52 region/board revision and obtain the matching Yupik base DTB and Samsung overlay build toolchain. Build the corresponding DTBO set in isolation, inspect the resulting DTBO table/metadata and compare it with a stock image from the same firmware family before integrating it into the Linux 6.6 artifact. Do not substitute an empty DTBO or the candidate kernel DTB, and do not publish the current compile-only artifact as a flashable release.
