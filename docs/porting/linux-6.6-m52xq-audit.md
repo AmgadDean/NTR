@@ -472,3 +472,21 @@ The corrected provider and the current isolated MUIC overlay have now passed the
 **MUIC lifecycle review:** the common-core overlay now unwinds partial registration: if the second switch device fails, the first is unregistered; if cable-data notifier registration fails, the dock notifier is unregistered; error paths destroy the SEC MUIC device when created and unregister any switch devices that were successfully registered. Normal cleanup unregisters both notifier blocks before destroying the SEC device and switch devices. The compile job validates syntax/object generation only; failure injection and runtime notifier teardown ordering remain untested.
 
 **Next blockers:** obtain and audit the exact M52 Novatek touchscreen controller source rather than enabling the unrelated candidate Novatek driver; then complete the SM5714 MUIC driver dependency/ABI audit. Do not enable AFC/PDIC/Type-C/VBUS notifier paths, SEC-param writes, or generate a flashable artifact until those integrations and boot-layout requirements are verified.
+
+
+### Exact M52 Novatek NT36xxx comparison (2026-12-18)
+
+Compared the stock M52 driver from `AmgadDean/m52-ost` branch `sep-15/stock` with the pinned Linux 6.6 candidate at `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6` commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`.
+
+**Controller identity matches:** both trees use the NT36xxx driver directory, I2C name `NVT-ts`, hardware address `0x62`, M52 reset/interrupt GPIO definitions, and the same Novatek source revision marker. This is the correct driver family to investigate for M52; do not substitute the unrelated `novatek-nvt-ts.c` driver.
+
+**Exact file comparison:**
+
+- Byte-identical: `nt36xxx_fw_update.c`, `nt36xxx_mp_ctrlram.h`, `nt36xxx_mem_map.h`, `Kconfig`, and `Makefile`.
+- Different: `nt36xxx.c`, `nt36xxx.h`, `nt36xxx_ext_proc.c`, and `nt36xxx_mp_ctrlram.c`.
+- Candidate changes include Linux 5.6+ `proc_ops` compatibility paths, a DRM panel-notifier build guard, conditional inclusion of the Qualcomm Haven trusted-touch header, and trusted-touch memory-lending logic that differs from the stock M52 version. The MP source also contains a small `snprintf` size-argument correction and an OF parsing implementation difference.
+- The stock header includes the Haven IRQ-lend header unconditionally; the candidate correctly makes it conditional on `CONFIG_NOVATEK_TRUSTED_TOUCH`. Trusted touch must remain disabled unless the matching Haven interfaces and runtime ownership protocol are integrated and tested.
+
+**Port decision:** use the candidate's Linux 6.6 compatibility adaptations as the starting point, while preserving the exact M52 controller configuration, firmware-update code, memory map, and M52-specific behavior. Do not overwrite the candidate with the older stock files wholesale. Before enabling the driver, audit the full main-driver diff for probe/remove, IRQ, regulator/GPIO, suspend/resume, panel notifier, firmware update, and device-tree resource assumptions; separately verify that the M52 DTS actually instantiates this NT36xxx device and supplies its required resources. Keep diagnostic procfs and manufacturing-test features disabled unless their dependencies and permissions are validated.
+
+**Validation status:** source comparison only. No NVT source was added to the NTR porting overlay, no NVT Kconfig symbol was enabled, and no NVT object was compiled or device-tested in this pass. Next step is a focused compatibility/resource audit and then an isolated compile-only overlay with trusted touch, MP tests, and optional diagnostics disabled initially.
