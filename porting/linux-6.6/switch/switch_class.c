@@ -107,8 +107,8 @@ void switch_set_state(struct switch_dev *sdev, int state)
 		len = sysfs_emit(page, "%s\\n", sdev->name);
 	if (len < 0)
 		goto plain_uevent;
-	if (len && page[len - 1] == '\\n')
-		page[len - 1] = '\\0';
+	if (len && page[len - 1] == '\n')
+		page[len - 1] = '\0';
 	scnprintf(name_buf, sizeof(name_buf), "SWITCH_NAME=%s", page);
 
 	memset(page, 0, PAGE_SIZE);
@@ -118,8 +118,8 @@ void switch_set_state(struct switch_dev *sdev, int state)
 		len = sysfs_emit(page, "%d\\n", state);
 	if (len < 0)
 		goto plain_uevent;
-	if (len && page[len - 1] == '\\n')
-		page[len - 1] = '\\0';
+	if (len && page[len - 1] == '\n')
+		page[len - 1] = '\0';
 	scnprintf(state_buf, sizeof(state_buf), "SWITCH_STATE=%s", page);
 
 	kobject_uevent_env(&sdev->dev->kobj, KOBJ_CHANGE, envp);
