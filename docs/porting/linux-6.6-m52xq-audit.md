@@ -6,7 +6,7 @@ Status: compile-only Linux 6.6 bring-up has verified several M52 display, touchs
 
 - Device: Samsung Galaxy M52 5G (SM-M526B/BR, `m52xq`)
 - SoC: Qualcomm SM7325 / Snapdragon 778G (Yupik)
-- Target OS: Android 16 / Samsung One UI
+- Target OS: Android 17 / Samsung One UI 9
 - Requested kernel line: Linux 6.6
 
 ## Candidate 6.6 source
@@ -523,3 +523,15 @@ The exact stock M52 EUR-open W00 R05 DTBO was located at `arch/arm64/boot/dts/sa
 **Updated decision:** Novatek is the correct controller to port for the stock EUR-open W00 R05 DTBO. Proceed with an isolated NT36xxx compile-only port, preserving the selected-controller property and stock controller configuration, while disabling trusted touch, MP/manufacturing tests and optional diagnostics initially. Before enabling the DT node on a device, fix the devm allocation/free mismatch and harden GPIO/IRQ resource validation; retain the stock edge-rising setting pending real hardware confirmation.
 
 **Scope note:** this establishes the stock EUR-open W00 R05 DTBO selection only. Confirm the exact board ID/hardware revision and active DTBO on the user's phone before claiming that every M52 regional/revision variant uses Novatek.
+
+
+### Novatek isolated-core compile result and CI correction (2026-12-18)
+
+The first CI attempt that enabled the M52 NT36xxx Kconfig symbol completed the full kernel link and generated both the Linux 6.6 Image and M52 DTB. It also compiled `drivers/input/touchscreen/nt36xxx/nt36xxx.o`. The workflow then failed only because its final assertion expected the composite wrapper `nvt_36xxx.o`, which was not produced by this deliberately reduced one-source build.
+
+- Run #66: https://github.com/AmgadDean/NTR/actions/runs/50237259516
+- Commit tested: `3feccaf04a6641d25611ed3e8217197fe5b775b2`
+- Failure point: post-build object assertion for `nvt_36xxx.o`; the Image, DTB, and `nt36xxx.o` checks had passed.
+- Correction committed: `c06916a7a3582bc7678a40be98b1c6c5f9cdaafe`. CI now changes the staged candidate Makefile to build `nt36xxx.o` directly as the isolated target and asserts only that core object. The NTR tracked porting branch remains an overlay/CI harness; the external candidate source is not modified.
+
+This is still compile-only. It does not resolve the previously documented devm/free mismatch, GPIO/IRQ error handling, singleton state, pinctrl handling, trusted-touch integration, firmware-update behavior, or stock DTBO selection. The Novatek driver must not be considered ready for runtime enablement or flashing based on this compile result. A new CI run is required to validate the corrected target selection.
