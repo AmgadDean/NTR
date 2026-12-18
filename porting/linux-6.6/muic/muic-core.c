@@ -84,6 +84,8 @@ struct switch_dev switch_uart3 = {
 #if IS_ENABLED(CONFIG_MUIC_NOTIFIER)
 static struct notifier_block dock_notifier_block;
 static struct notifier_block cable_data_notifier_block;
+static bool dock_notifier_registered;
+static bool cable_data_notifier_registered;
 
 void muic_send_dock_intent(int type)
 {
@@ -247,10 +249,10 @@ static void muic_init_switch_dev_cb(void)
 #if IS_ENABLED(CONFIG_DRV_SAMSUNG)
 	struct muic_platform_data *pdata = &muic_pdata;
 #endif
-#if IS_ENABLED(CONFIG_ANDROID_SWITCH) || IS_ENABLED(CONFIG_SWITCH)
 	int ret;
 
-	/* for DockObserver */
+#if IS_ENABLED(CONFIG_ANDROID_SWITCH) || IS_ENABLED(CONFIG_SWITCH)
+	/* Register both Android switch devices as one transaction. */
 	ret = switch_dev_register(&switch_dock);
 	if (ret < 0) {
 		pr_err("%s: Failed to register dock switch(%d)\n",
@@ -258,29 +260,67 @@ static void muic_init_switch_dev_cb(void)
 		return;
 	}
 
-	/* for UART event */
 	ret = switch_dev_register(&switch_uart3);
 	if (ret < 0) {
 		pr_err("%s: Failed to register uart3 switch(%d)\n",
 				__func__, ret);
-		return;
+		goto err_switch_dock;
 	}
 #endif /* CONFIG_ANDROID_SWITCH || CONFIG_SWITCH */
 
 #if IS_ENABLED(CONFIG_DRV_SAMSUNG)
 	pdata->muic_device = sec_device_create(NULL, "muic");
-	if (IS_ERR(pdata->muic_device))
+	if (IS_ERR(pdata->muic_device)) {
 		pr_err("%s: Failed to create device(muic)!\n", __func__);
+		pdata->muic_device = NULL;
+	}
 #endif
 
 #if IS_ENABLED(CONFIG_MUIC_NOTIFIER)
-	muic_notifier_register(&dock_notifier_block,
+	ret = muic_notifier_register(&dock_notifier_block,
 			muic_handle_dock_notification, MUIC_NOTIFY_DEV_DOCK);
-	muic_notifier_register(&cable_data_notifier_block,
+	if (ret < 0) {
+		pr_err("%s: Failed to register dock notifier(%d)\n",
+				__func__, ret);
+		goto err_muic_device;
+	}
+	dock_notifier_registered = true;
+
+	ret = muic_notifier_register(&cable_data_notifier_block,
 			muic_handle_cable_data_notification, MUIC_NOTIFY_DEV_CABLE_DATA);
+	if (ret < 0) {
+		pr_err("%s: Failed to register cable-data notifier(%d)\n",
+				__func__, ret);
+		goto err_dock_notifier;
+	}
+	cable_data_notifier_registered = true;
 #endif /* CONFIG_MUIC_NOTIFIER */
 
 	pr_info("%s: done\n", __func__);
+	return;
+
+#if IS_ENABLED(CONFIG_MUIC_NOTIFIER)
+err_dock_notifier:
+	if (dock_notifier_registered) {
+		muic_notifier_unregister(&dock_notifier_block);
+		dock_notifier_registered = false;
+	}
+#endif
+err_muic_device:
+#if IS_ENABLED(CONFIG_DRV_SAMSUNG)
+	if (pdata->muic_device) {
+		sec_device_destroy(pdata->muic_device->devt);
+		pdata->muic_device = NULL;
+	}
+#endif
+#if IS_ENABLED(CONFIG_ANDROID_SWITCH) || IS_ENABLED(CONFIG_SWITCH)
+	if (switch_uart3.dev)
+		switch_dev_unregister(&switch_uart3);
+err_switch_dock:
+	if (switch_dock.dev)
+		switch_dev_unregister(&switch_dock);
+#endif
+	return;
 }
 
 static void muic_cleanup_switch_dev_cb(void)
@@ -290,20 +330,26 @@ static void muic_cleanup_switch_dev_cb(void)
 #endif
 
 #if IS_ENABLED(CONFIG_MUIC_NOTIFIER)
-	muic_notifier_unregister(&dock_notifier_block);
-	muic_notifier_unregister(&cable_data_notifier_block);
+	if (cable_data_notifier_registered) {
+		muic_notifier_unregister(&cable_data_notifier_block);
+		cable_data_notifier_registered = false;
+	}
+	if (dock_notifier_registered) {
+		muic_notifier_unregister(&dock_notifier_block);
+		dock_notifier_registered = false;
+	}
 #endif /* CONFIG_MUIC_NOTIFIER */
 
 #if IS_ENABLED(CONFIG_DRV_SAMSUNG)
-	if (pdata->muic_device)
+	if (pdata->muic_device) {
 		sec_device_destroy(pdata->muic_device->devt);
+		pdata->muic_device = NULL;
+	}
 #endif
 
 #if IS_ENABLED(CONFIG_ANDROID_SWITCH) || IS_ENABLED(CONFIG_SWITCH)
-	/* for UART event */
 	if (switch_uart3.dev)
 		switch_dev_unregister(&switch_uart3);
-	/* for DockObserver */
 	if (switch_dock.dev)
 		switch_dev_unregister(&switch_dock);
 #endif /* CONFIG_ANDROID_SWITCH || CONFIG_SWITCH */
