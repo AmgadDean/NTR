@@ -412,3 +412,17 @@ The stock Android switch provider and first-stage MUIC consumers were rechecked 
 - Candidate Linux 6.6 still lacks both `include/linux/switch.h` and the Android switch class provider. Do not strip the include as a permanent fix, create a no-op shim, or enable `CONFIG_SWITCH` until implementation and callback ownership are resolved.
 
 **Decision:** retain Android switch class as a required compatibility target based on stock M52 defconfigs, but defer source integration until the complete set of registration/callback owners and target userspace expectations for switch device names/states are identified. No switch source or config was changed in this pass. No build was run and no flashable or bootable artifact was produced.
+### Stock M52 switch registration and callback ownership (2026-12-18)
+
+A direct source scan of the stock M52 common MUIC files resolved the previously unknown `init_switch_dev_cb` owner and identified the actual Android switch devices:
+
+- `drivers/muic/common/muic-core.c` owns `muic_init_switch_dev_cb()` and `muic_cleanup_switch_dev_cb()`. The callback registers two Android switch-class devices when `CONFIG_ANDROID_SWITCH` or `CONFIG_SWITCH` is enabled: `dock` (used by DockObserver) and `uart3` (used for UART/JIG state).
+- `muic_send_dock_intent()` updates `dock`; the UART/JIG notifier path updates `uart3`. The callback unregisters both during cleanup, checking each device pointer before unregistering.
+- `drivers/muic/common/muic_notifier.c` has a third switch-class device, `attached_muic_cable`, but both its declaration/update path and registration are guarded by `CONFIG_SEC_FACTORY` plus switch support. Treat this as a factory-only ABI; do not enable it in a normal user build without matching factory requirements.
+- The same notifier file separately creates `switch_device` using `sec_device_create(NULL, "switch")`. This is a Samsung SEC-class device, not a `switch_dev` registered in the Android switch class. `drivers/muic/common/muic_sysfs.c` attaches the MUIC attribute group to that device. These two interfaces must not be conflated.
+- `sm5714-muic.c` calls the platform `init_switch_dev_cb` during its setup, confirming that the `dock` and `uart3` registrations are provided by the common MUIC core rather than the chip-specific SM5714 driver.
+- The source inventory therefore establishes the common MUIC core as the active owner for `dock` and `uart3`, with the factory-only notifier path as a conditional owner for `attached_muic_cable`. The stock switch class remains required for normal M52 dock/UART compatibility.
+
+**Linux 6.6 port boundary:** port the Android switch class provider/header and common MUIC core callback together, retaining the `dock` and `uart3` names, state values, sysfs formatting and uevent variables. Keep `attached_muic_cable` behind the existing factory condition. Keep the separate SEC `switch` device and its MUIC sysfs group on the SEC-class provider; do not replace it with the Android switch class.
+
+**Still unresolved:** matching One UI framework consumers and the full mapping of MUIC dock/UART state values to userspace behavior have not been runtime-verified. The stock class implementation also needs the lifecycle/error-path fixes described above. No source or config was changed in this pass; no build or device test was run.
