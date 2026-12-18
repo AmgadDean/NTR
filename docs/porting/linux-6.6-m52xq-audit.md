@@ -6,7 +6,7 @@ Status: compile-only Linux 6.6 bring-up has verified several M52 display, touchs
 
 - Device: Samsung Galaxy M52 5G (SM-M526B/BR, `m52xq`)
 - SoC: Qualcomm SM7325 / Snapdragon 778G (Yupik)
-- Target OS: Android 17 / Samsung One UI 9
+- Target OS: Android 16 / Samsung One UI 8
 - Requested kernel line: Linux 6.6
 
 ## Candidate 6.6 source
@@ -535,3 +535,8 @@ The first CI attempt that enabled the M52 NT36xxx Kconfig symbol completed the f
 - Correction committed: `c06916a7a3582bc7678a40be98b1c6c5f9cdaafe`. CI now changes the staged candidate Makefile to build `nt36xxx.o` directly as the isolated target and asserts only that core object. The NTR tracked porting branch remains an overlay/CI harness; the external candidate source is not modified.
 
 This is still compile-only. It does not resolve the previously documented devm/free mismatch, GPIO/IRQ error handling, singleton state, pinctrl handling, trusted-touch integration, firmware-update behavior, or stock DTBO selection. The Novatek driver must not be considered ready for runtime enablement or flashing based on this compile result. A new CI run is required to validate the corrected target selection.
+
+
+### Target compatibility update (2026-12-18)
+
+The requested target is **Samsung One UI 8 / Android 16**. This supersedes the earlier One UI 9 / Android 17 target. The experimental branch name `upgrade/linux-6.6-android16-m52xq` already reflects Android 16. Linux 6.6 remains the kernel bring-up target; One UI 8 compatibility must be assessed against the M52 Android 16 vendor blobs, boot/vendor_boot layout, DTBO and Samsung-specific interfaces. A successful upstream/candidate compile alone is not proof of One UI 8 compatibility. Keep the known-good Linux 5.4 branches unchanged.
