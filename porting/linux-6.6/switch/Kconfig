@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0
+config SWITCH
+	bool "Android switch class support"
+	default n
+	help
+	  Provides the Android switch class sysfs and uevent ABI used by
+	  Samsung MUIC dock and UART accessory detection.
