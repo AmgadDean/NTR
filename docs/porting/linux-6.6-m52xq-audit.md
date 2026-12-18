@@ -493,3 +493,19 @@ Compared the stock M52 driver from `AmgadDean/m52-ost` branch `sep-15/stock` wit
 
 
 **M52 device-tree binding cross-check:** the pinned candidate's `arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts` contains an enabled `touchscreen@62` node with `compatible = "novatek,NVT-ts"`, `reg = <0x62>`, IRQ GPIO 81, and reset GPIO 105. The candidate NT36xxx driver has the exact OF match string and parses `novatek,irq-gpio` and `novatek,reset-gpio`. This is a strong binding/resource match. It is still necessary to verify polarity, pinctrl states, GPIO acquisition/error handling, and whether the driver's fixed edge-trigger setting is compatible with the DTS interrupt declaration before enabling it.
+
+
+### Novatek NT36xxx resource and lifecycle audit (2026-12-18)
+
+A focused read of the pinned candidate's `nt36xxx.c`, `nt36xxx.h`, and M52 DTS found several issues that must be corrected or resolved before this driver can be staged in the 6.6 overlay:
+
+- **IRQ trigger mismatch:** the M52 DTS node declares `interrupts = <81 IRQ_TYPE_LEVEL_LOW>`, while the candidate NT36xxx header hard-codes `INT_TRIGGER_TYPE IRQ_TYPE_EDGE_RISING`. The driver requests its threaded IRQ using that hard-coded trigger. Do not enable this combination as-is. Confirm the stock M52 interrupt electrical behavior and use one consistent DTS/driver trigger configuration.
+- **GPIO handling is legacy and weakly validated:** `nvt_parse_dt()` calls `of_get_named_gpio()` for `novatek,reset-gpio` and `novatek,irq-gpio` but returns no status and does not reject deferred/invalid GPIO results. `nvt_gpio_config()` silently skips invalid GPIOs, while later code calls `gpio_to_irq()`. Convert to checked descriptor/IRQ handling or, at minimum, propagate errors and validate both resources before touching hardware. The DTS also declares pinctrl active/suspend states; the driver currently does not select those states itself.
+- **IRQ setup needs hardening:** `gpio_to_irq()` is assigned to `client->irq` and tested only as a truthy value, rather than explicitly rejecting negative errors. The requested trigger is independent of the DTS `interrupts` declaration, so this is the concrete level-low/edge-rising conflict above.
+- **Remove-path allocation mismatch:** probe allocates `ts` with `devm_kzalloc()`, but remove later calls `kfree(ts)`. Device-managed memory must not be manually freed; this is a double-free risk during unbind/remove and must be fixed before use.
+- **Global singleton:** the driver stores its instance in a global `struct nvt_ts_data *ts` and many helpers use that global. This is not safe for multiple instances and complicates probe failure/remove ordering. Convert helpers to per-device state where practical before treating it as a robust upstreamable driver.
+- **Touchscreen alternatives in candidate DTS:** the M52 DTS currently marks STM at I2C 0x49, Synaptics at 0x4b, and Novatek at 0x62 all `status = "okay"`, with shared interrupt GPIO 81 and related pinctrl resources. These may be alternative controller descriptions, not three devices to activate together. Confirm the actual M52 hardware/stock DT selection and enable only the correct controller node for the target firmware configuration.
+
+**Decision:** do not yet add the NT36xxx driver to the CI overlay or enable its Kconfig. First reconcile the IRQ trigger with the stock M52 DTS/driver behavior, correct resource/error handling and the devm/free mismatch, and identify the actual active touchscreen controller. Keep trusted touch, MP/manufacturing tests, procfs diagnostics, and boot-time firmware-update behavior disabled in the first isolated build unless each dependency and firmware path is separately justified.
+
+**Validation status:** source audit only. No NVT source, Kconfig, Makefile, or DTS change was made; no NVT object was compiled and no touchscreen was tested on hardware.
