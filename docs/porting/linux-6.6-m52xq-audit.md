@@ -1,0 +1,613 @@
+# Linux 6.6 M52xq port audit
+
+Status: compile-only Linux 6.6 bring-up has verified several M52 display, touchscreen, SM5714 charging/battery and fingerprint objects. The candidate still has unresolved Novatek touch and the SM5714 MUIC has a known M52 source but is not yet ported; battery calibration and hardware/One UI compatibility remain unproven. No bootable artifact exists.
+
+## Target
+
+- Device: Samsung Galaxy M52 5G (SM-M526B/BR, `m52xq`)
+- SoC: Qualcomm SM7325 / Snapdragon 778G (Yupik)
+- Target OS: Android 16 / Samsung One UI 8
+- Requested kernel line: Linux 6.6
+
+## Candidate 6.6 source
+
+- Repository: https://github.com/Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6
+- Branch: `wip-dev`
+- Audited HEAD: `b678a42d44e2d575b7fab550ba3d8bd04092c61f`
+- Kernel Makefile: Linux 6.6.144
+- Repository parent: `LineageOS/android_kernel_qcom_sm8750`
+
+The candidate contains M52-specific DTS and config paths, but compiling the kernel and DTB does not prove that the Samsung vendor drivers required by M52 firmware are present or enabled.
+
+## CI bring-up result
+
+- NTR branch: `upgrade/linux-6.6-android16-m52xq`
+- Workflow: `.github/workflows/Build_M52_6.6_Bringup.yml`
+- Latest successful run: https://github.com/AmgadDean/NTR/actions/runs/49987166641 (run #6)
+- Pinned candidate commit: `b678a42d44e2d575b7fab550ba3d8bd04092c61f`
+- Result: kernel Image and M52 DTB compile steps succeeded; compile-only artifact uploaded.
+- This is not a flashable package and has not been booted on hardware.
+
+## Revised driver audit (run #11 and follow-up source review)
+
+The stricter CI run at https://github.com/AmgadDean/NTR/actions/runs/50000763152 and follow-up run #20 at https://github.com/AmgadDean/NTR/actions/runs/50102563074 verify the generated configuration and confirm the required object files exist after compilation. Run #20 completed successfully on commit `589148f2fd7a54bad25d4616740f2ac392c8f37e` and uploaded compile-only artifact `m52xq-linux-6.6-compile-only` (SHA-256 `865d5d59c9cc9f8ba783e3a6ce17ca0413d984be7fdda1ee511d394bfc487961`).
+
+### Confirmed compile coverage
+
+- **Display:** the candidate DRM driver `panel-samsung-s6e3fc3.c` matches the M52 DTS compatible `samsung,s6e3hab-amb667an01`. `CONFIG_DRM_PANEL_SAMSUNG_S6E3FC3=y` was present and `panel-samsung-s6e3fc3.o` compiled. This is compile evidence only; panel initialization, timings, power sequencing and display-stack compatibility remain unvalidated.
+- **STM touch:** `CONFIG_TOUCHSCREEN_STM=y` was present; `stm_i2c.o` and `stm_core.o` compiled from the Samsung `sec_input/stm` implementation.
+- **Synaptics touch:** `CONFIG_TOUCHSCREEN_SYNAPTICS=y` was present and `synaptics_core.o` compiled from the Samsung `sec_input/synaptics` implementation.
+- **Samsung SEC input framework:** `CONFIG_INPUT_SEC_INPUT=y` was present.
+- **I2C:** `CONFIG_I2C=y` was present.
+
+### Novatek remains blocked
+
+The M52 DTS declares `compatible = "novatek,NVT-ts"`. The candidate file `drivers/input/touchscreen/novatek-nvt-ts.c` identifies itself as a driver for the Acer Iconia One 7's Novatek NT11205 controller and registers only the I2C ID `"NVT-ts"`; it has no OF match for the M52 compatible. The separate NT36XXX driver is present, but exact M52 controller/protocol/firmware compatibility and binding have not been established. Do not count either generic driver as M52 support without controller identification and a deliberate binding/driver validation.
+
+### Additional M52 hardware paths still requiring audit
+
+The M52 DTS includes Siliconmitus SM5714 charger and fuel-gauge nodes, Samsung SEC battery integration and an ET5xx fingerprint node. The run #11 build log provides positive compile evidence for these paths:
+
+- `CONFIG_MFD_SM5714=y`, `CONFIG_CHARGER_SM5714=y` and `CONFIG_FUELGAUGE_SM5714=y` were merged into the build config. The SM5714 MFD core/IRQ objects, charger/charger-operational objects and fuel-gauge object all compiled.
+- `CONFIG_BATTERY_SAMSUNG=y` was merged. Samsung SEC battery core, DT, sysfs, thermal, vote, ADC, CISD and time-to-full objects compiled.
+- `CONFIG_SENSORS_FINGERPRINT=y` and `CONFIG_SENSORS_ET5XX=y` were merged. The Qualcomm fingerprint common framework and ET5xx SPI/data-transfer objects compiled. The DTS compatible `etspi,et5xx` matches the ET5xx driver's OF table.
+
+This advances these components to **compile-verified**, not runtime-verified. The SM5714 MFD compatible matches `siliconmitus,sm5714mfd`; the charger, fuel-gauge and SEC battery OF compatibles match the M52 DTS nodes. The M52 sec_battery.h selects sec_battery_a52sxq_m52xq.h unless the unrelated CONFIG_SEC_A73XQ_PROJECT is set; the M52 config selects CONFIG_SEC_M52XQ_PROJECT, not A73XQ. The non-A73XQ Makefile path builds the root M52 SEC battery sources. The M52 DTS advertises a 5000 mAh capacity and includes SM5714 fuel-gauge calibration tables, but those values and tables have not been compared with the exact M52 stock firmware/device calibration. Do not alter or infer safe charging limits from compile results. Battery table values, charging policy, IRQ handling, thermal behavior, fingerprint SPI/regulator/GPIO behavior, Samsung vendor interfaces and real charging/fingerprint operation still require device validation. CI should assert these symbols and objects on every future bring-up run.
+
+### SM5714 MUIC: exact M52 reference found; 6.6 port still pending
+
+The missing implementation has now been located in the user's M52 stock source repository, `AmgadDean/m52-ost`, branch `sep-15/stock`, and independently in `JingMatrix/samsung_sm7325`. The matching M52 implementation is split into:
+
+- `drivers/muic/sm/sm5714/sm5714-muic.c` (stock blob SHA `5ccfc0ca45a9df4daa4792a5aedfb4176d98614e`)
+- `drivers/muic/sm/sm5714/sm5714-muic-afc.c` (stock blob SHA `d38a5be7490cc9d0c2d377780608177a6441a928`)
+- `drivers/muic/sm/sm5714/sm5714-muic-pdic.c` (stock blob SHA `4e85c304bf876e68c0b4f2858163a778c70503ba`)
+- `drivers/muic/sm/sm5714/Kconfig`, `Makefile`, and `include/linux/muic/sm/sm5714/sm5714-muic.h`.
+
+The stock Kconfig defines `MUIC_SM5714` depending on Samsung's `USE_MUIC`; the Makefile links the main MUIC and AFC objects and conditionally links PDIC integration. The 6.6 candidate MFD core already has a conditional `CONFIG_MUIC_SM5714` child-cell entry, but the candidate does not contain the corresponding `drivers/muic/sm/sm5714` driver directory or its Kconfig/Makefile. Candidate M52 MUIC common headers exist and select the M52-specific definitions, but this is not proof that all required common MUIC implementation and notifier services are present.
+
+The reference driver is not a standalone drop-in. Its includes and call paths depend on Samsung MUIC common/notifier APIs, PDIC notifier or Type-C manager notifier, VBUS notifier, Samsung SEC battery/charging helpers, MFD SM5714 register interfaces, and optional factory/USB notification integrations. The PDIC companion also uses Samsung-specific notification structures and cable/role/water handling. These dependencies must be mapped against the 6.6 candidate before importing code. In particular, confirm that the candidate's MUIC common implementation, notifier providers, PDIC notifier ABI, Type-C manager, VBUS notifier, and Samsung battery APIs match the M52 stock interfaces.
+
+The stock M52 tree also confirms that MUIC common is a separate required subsystem, not just a header dependency. Its `drivers/muic/common/Kconfig` defines `USE_MUIC`, `MUIC_NOTIFIER`, `MUIC_HV` and `MUIC_SUPPORT_PDIC`; its Makefile builds `muic-core.o`, `muic_notifier.o` and `muic_param.o`. The stock `drivers/Kconfig` explicitly sources both `drivers/muic/common/Kconfig` and `drivers/muic/sm/sm5714/Kconfig`, while `drivers/Makefile` descends into `muic/common/`. The 6.6 candidate has M52-selected MUIC headers under `include/linux/muic/common/` and the SM5714 MUIC register header under `include/linux/muic/sm/sm5714/`, but the corresponding `drivers/muic/common` and `drivers/muic/sm/sm5714` source/Kconfig/Makefile integration is absent. The candidate also has the PDIC notifier and Type-C manager public headers, but their Samsung notifier provider source files and VBUS notifier implementation are absent at the stock paths. Candidate code search found no implementations of `muic_notifier_register`, `manager_notifier_register`, or `muic_set_hiccup_mode`. This is a broader missing Samsung MUIC subsystem, not merely one missing SM5714 child driver.
+
+The M52 stock reference further shows optional dependencies that must be gated or ported deliberately: `CONFIG_MUIC_SUPPORT_PDIC`, `CONFIG_USB_TYPEC_MANAGER_NOTIFIER`, `CONFIG_IF_CB_MANAGER`, `CONFIG_VBUS_NOTIFIER`, `CONFIG_MUIC_NOTIFIER`, `CONFIG_BATTERY_SAMSUNG`, `CONFIG_SEC_FACTORY`, `CONFIG_USB_EXTERNAL_NOTIFY`, and Samsung-specific `sec_param`/factory interfaces. Porting only the three SM5714 files without their common provider and matching notifier ABI would leave unresolved symbols or, worse, mismatched runtime event semantics.
+
+**Status:** exact chip-specific source found; no driver code has been copied or enabled in the 6.6 branch yet. Do not enable `CONFIG_MUIC_SM5714` until the dependency/API port compiles and the MFD child probe path is validated. Wired cable classification, AFC/QC behavior, accessory detection, PDIC role/water handling, and MUIC-mediated charger coordination remain runtime-unverified.
+
+The M52 DTS declares the SM5714 charger and fuel-gauge child nodes and an I2C MFD node with compatible `siliconmitus,sm5714mfd`. The charger and fuel-gauge drivers are compile-verified, but that does not validate interrupt routing, MUIC operation, charging policy or physical charging behavior.
+
+### Run #20 validation update
+
+Run #20 completed successfully: the enforcing configuration, M52 driver readiness checks, kernel Image, M52 DTB and required display/touch/SM5714 charger-fuel-gauge/SEC battery/fingerprint object assertions all passed. The MUIC diagnostic intentionally remains unresolved because the candidate does not contain the Samsung MUIC provider/driver implementation. Artifact SHA-256: `865d5d59c9cc9f8ba783e3a6ce17ca0413d984be7fdda1ee511d394bfc487961`. This is compile-only evidence; no bootable package or hardware validation resulted.
+
+### Follow-up CI finding
+
+Run #15 (https://github.com/AmgadDean/NTR/actions/runs/50090383686) stopped in the readiness audit before compilation because its Kconfig grep recognized config but not menuconfig. The Qualcomm fingerprint symbol is declared using menuconfig, so this was a checker false negative, not evidence that the driver is absent. The workflow check has now been corrected to recognize both declaration forms; a new run is required to validate the fix and recompile the driver objects.
+
+### Remaining risks
+
+1. The candidate is based on a Qualcomm SM8750/LineageOS tree. Samsung One UI vendor module ABI, required Samsung hooks/interfaces, boot/vendor_boot/dtbo layout, firmware loading and userspace expectations remain unaudited.
+2. Device-tree compilation does not establish runtime correctness of regulators, GPIOs, interrupts, clocks, firmware names or peripheral sequencing. SM5714 MUIC/cable-detection support remains missing or unverified, and the M52 battery calibration data has not been validated against stock firmware.
+3. Strict SELinux is enforced in the compile-only workflow; preserve this in all future work.
+4. The successful compile-only artifact is not a flashable or boot-tested kernel.
+
+## Recommended porting sequence
+
+1. Keep this work isolated from `mck-oneui` and `upgrade/susfs-v2.4.0-m52-5.4`.
+2. Add CI checks that fail when required M52 driver Kconfig symbols are undefined, missing from the final `.config`, or absent from the corresponding Makefile.
+3. Port the Samsung sec_input common framework, then STM and Synaptics M52 drivers to Linux 6.6. Build each stage before adding the next driver.
+4. Validate Novatek against the exact M52 controller and firmware.
+5. Decide whether to port the Samsung MSM display techpack or implement a proper DRM driver for the exact S6E3HAB/AMB667AN01 panel. Do not use a similarly named panel as a shortcut.
+6. Audit device-tree bindings, regulator/GPIO assignments, storage, USB, audio, sensors, fingerprint, battery/charging and thermal paths against M52 stock firmware.
+7. Establish strict-SELinux build and verify Image, DTBs, modules and boot/vendor_boot packaging.
+8. Compare Samsung One UI interfaces and module compatibility against the exact M52 firmware baseline.
+9. Only after a clean baseline is validated, consider BakaSU/SuSFS integration as a separate stage.
+10. Do not flash an experimental image until image layout and a tested recovery/rollback path are validated.
+
+## Safety rule
+
+This branch is experimental. The known-good Linux 5.4.302 kernel and tested SuSFS v2.4.0 branch remain independent rollback options. No Linux 6.6 build is approved for device flashing by this audit.
+
+CI compile-only validation is wired through the branch-specific workflow.
+
+
+### MUIC provider source inventory (follow-up audit)
+
+A second pass compared the M52 stock provider implementations with the pinned 6.6 candidate:
+
+- Stock drivers/muic/common/Makefile builds a composite common_muic from muic-core.o, muic_notifier.o and muic_param.o; muic_sysfs.o is conditional on CONFIG_MUIC_COMMON_SYSFS. The stock common Kconfig defines USE_MUIC, MUIC_NOTIFIER, MUIC_HV, and MUIC_SUPPORT_PDIC. The candidate has only the M52-selected public headers under include/linux/muic/common/; the provider directory and its Kconfig/Makefile are absent.
+- The stock common core is not just a notifier shim: it exports MUIC platform-data callbacks and AFC voltage/hiccup helpers, initializes Samsung switch/sysfs-facing devices, and registers dock/cable-data notifier clients. Importing it requires matching Samsung class, switch, factory-parameter, AFC and platform-data interfaces.
+- The stock M52 PDIC provider is drivers/usb/typec/common/pdic_notifier.c; its notifier ABI is Samsung-specific. The 6.6 candidate has the public PDIC notifier header but no provider source at that path.
+- The stock Type-C manager provider is drivers/usb/typec/manager/usb_typec_manager_notifier.c. It is a substantially larger combined notification implementation, not a small generic notifier wrapper. The candidate has the manager public header but no provider source at the stock path. Do not substitute upstream generic Type-C notifier code for this Samsung ABI.
+- The stock VBUS provider is drivers/usb/common/vbus_notifier/vbus_notifier.c; the candidate has the public VBUS header but no provider source at the stock path.
+- The candidate does contain drivers/battery/common/sec_pd.c, but that is the Samsung SEC PD/PDO helper implementation, not a replacement for the PDIC notifier provider or Type-C manager event broker. Presence of this file does not close the notifier gap.
+- Stock MUIC sysfs is a separate optional source (muic_sysfs.c) and should remain disabled until the Samsung sec-class/device and attribute ABI is audited. The first bring-up should avoid enabling optional sysfs/factory integrations unless their exact dependencies are present.
+
+**Port decision:** do not copy the stock MUIC framework or SM5714 driver yet. The missing provider set spans three Samsung event brokers (MUIC, PDIC/manager, VBUS), with public headers already present in 6.6 but no matching implementations. The next safe unit of work is to diff each stock provider's public structures, exported symbols, Kconfig dependencies and call sites against candidate 6.6, then port one provider at a time behind disabled-by-default Kconfig options. Start with the smallest self-contained MUIC notifier implementation only if its header ABI and dependencies match exactly; otherwise port the shared provider dependencies first. Keep MUIC_SM5714, MUIC_SUPPORT_PDIC, AFC/QC, and Type-C event integration disabled until the full provider chain links and object/symbol checks pass.
+
+This is source-inventory evidence only. No MUIC code was copied, no Kconfig option was enabled, and no charging/accessory behavior has been tested on hardware.
+
+
+### MUIC notifier ABI comparison
+
+The M52 stock notifier header and the 6.6 candidate's M52-selected header are byte-for-byte identical: both resolve to Git blob SHA d597021059e1299f08db614247f6024a6ecd9435. This removes one header-layout uncertainty for the MUIC notifier provider, but does not prove its implementation can be dropped in unchanged.
+
+The stock drivers/muic/common/muic_notifier.c is 17,305 bytes and exports the MUIC notifier registration/unregistration and attach/detach/logical-attach APIs, plus PDIC/pogo notifier helpers and the switch_device symbol. Its direct includes are module/kernel/device/notifier headers, optional switch support, the MUIC public headers, and linux/sec_class.h. Before importing it, verify the candidate sec_class API and configuration guards, inspect all external symbol references, and compile it as a standalone disabled-by-default MUIC_NOTIFIER object. Keep the larger MUIC core, PDIC provider, Type-C manager, VBUS provider and SM5714 driver out of that first compile test.
+
+The stock PDIC notifier header is also byte-for-byte identical to the candidate public header (Git blob SHA 3d7a349eeaec625cd9df1a6573685e96516f881b), but the provider source is absent from candidate 6.6 and pulls in PDIC core/sysfs, USB notification and battery notification interfaces. Header identity alone is not enough to enable PDIC event handling.
+
+**Next isolated test candidate:** MUIC notifier provider only, with its Kconfig symbol disabled by default and no MUIC_SM5714 or PDIC integration enabled. No source has been imported yet; no compile or runtime claim is made.
+
+
+### MUIC notifier isolated-build dependency review
+
+The pinned candidate's M52-selected notifier header is the exact stock M52 header (blob SHA `d597021059e1299f08db614247f6024a6ecd9435`). The candidate's top-level `include/linux/muic/common/muic_notifier.h` is only a selector; its `#else` path includes `muic_notifier_a52sxq_m52xq.h`. This distinction matters when comparing the actual ABI.
+
+The candidate also provides `include/linux/sec_class.h`, which forwards to `include/linux/samsung/sec_class.h`. That header declares `sec_device_create` and `sec_device_destroy` when `CONFIG_DRV_SAMSUNG` is enabled, and the candidate has a matching `drivers/samsung/sec_class.c` provider built through `drivers/samsung/Makefile`. Thus the notifier's optional sec-class device creation has a candidate-side provider; it is not a missing include. The candidate sec-class implementation uses the Linux 6.4+ `class_create("sec")` signature, appropriate for the pinned 6.6 kernel.
+
+For a first compile-only notifier object, the safe feature boundary is:
+- Enable only the common MUIC notifier object and its prerequisite `USE_MUIC`/I2C Kconfig plumbing.
+- Keep `CONFIG_PDIC_NOTIFIER`, `CONFIG_PDIC_SLSI_NON_MCU`, `CONFIG_MUIC_SM5504_POGO`, `CONFIG_SEC_FACTORY`, and `CONFIG_MUIC_COMMON_SYSFS` disabled. This excludes the optional Samsung PDIC context ABI, secondary notifier chain, pogo path, factory switch path and sysfs subsystem from the first compile.
+- Do not add `muic-core.o`, `muic_param.o`, PDIC/Type-C/VBUS providers, or the SM5714 MUIC driver to this test.
+- Verify the object compiles and inspect undefined symbols before any link/config enablement. The source's own notifier-chain APIs are local to this provider; compile success alone will not establish the full MUIC event path.
+
+The candidate's sec-class API is therefore a mapped dependency, but no compile test has yet been run. The next implementation change should add the notifier source as an isolated, disabled-by-default build target in the experimental branch's CI overlay, then assert the object and inspect its undefined-symbol list. Do not enable the notifier in a device config and do not enable `MUIC_SM5714`.
+
+
+### Isolated MUIC notifier compile-test staged
+
+The exact M52 stock `drivers/muic/common/muic_notifier.c` (blob SHA `d190154f1fc91c1ecc21346675c369e5af0b5e89`, 17,305 bytes) has now been copied unchanged into this experimental NTR branch at `porting/linux-6.6/muic/muic_notifier.c`. It is not added to the main kernel source tree or any stable branch.
+
+The branch-specific compile-only workflow now overlays that single source into the pinned candidate, adds a minimal temporary Kconfig/Makefile target for `USE_MUIC` and `MUIC_NOTIFIER`, and requests only the notifier provider. The optional PDIC notifier, non-MCU PDIC chain, pogo, factory switch and MUIC sysfs features are explicitly disabled for this first compile. The workflow also checks the notifier object and exports its undefined-symbol list as an artifact, rejecting unexpected PDIC/Type-C/VBUS notifier references.
+
+This is a compile experiment only: the source is not yet integrated into the candidate repository, no MUIC core or SM5714 driver is included, and no device configuration or runtime event path is enabled. The first CI result must be reviewed for compile errors and symbol dependencies before any further provider is ported. The compile workflow is not a flashable build.
+
+
+### Optional Android switch header compatibility finding
+
+The pinned 6.6 candidate does not contain `include/linux/switch.h`, while the stock MUIC notifier includes it unconditionally. In this first isolated compile overlay, all Android switch/factory paths are explicitly disabled, so the workflow now removes only that unused include from the temporary staged copy before compilation. The canonical stock source under `porting/linux-6.6/muic/muic_notifier.c` remains unchanged. This is a narrow compile-test adaptation, not an implementation of Android switch support; switch/factory integration remains out of scope and unresolved.
+
+
+
+### MUIC notifier compile failure: PDIC destination enum
+
+The first isolated notifier compile reached `muic_notifier.c` and failed because the M52 notifier source references `PDIC_NOTIFY_DEV_PDIC` in the two virtual-Type-C attach/detach helpers, while the candidate M52 notifier header includes the PDIC notifier ABI only when `CONFIG_PDIC_NOTIFIER` is enabled. That option is deliberately disabled in this isolated test, and the destination argument is not consumed by `__set_noti_cxt_dest()` when PDIC notifier support is off.
+
+The CI-only staged copy now substitutes destination value `0` for those references while keeping `CONFIG_PDIC_NOTIFIER` disabled. This is strictly a compile-test adaptation: it does not enable virtual-Type-C/PDIC events, does not modify the canonical stock source in this repository, and must not be carried into a runtime integration without the matching Samsung PDIC notifier ABI and providers. The next run must verify that the notifier object compiles and that its undefined-symbol list has no PDIC/Type-C/VBUS provider dependencies.
+
+
+### Run #31: notifier compiles; Samsung MUIC/AFC provider symbols block final link
+
+Run #31 (https://github.com/AmgadDean/NTR/actions/runs/50143561365) completed with failure during final vmlinux link. The isolated stock M52 `muic_notifier.o` compiled successfully and was archived into the build. The failure is not a notifier compile error: final link reports three unresolved symbols referenced by the candidate's already-enabled Samsung SEC battery code:
+
+- `muic_set_hiccup_mode`, referenced by `drivers/battery/common/sec_battery_thermal.c`.
+- `get_afc_mode`, referenced by `drivers/battery/common/sec_battery.c`.
+- `muic_afc_request_voltage`, referenced by `drivers/battery/common/sec_battery.c`.
+
+The M52 stock provider audit locates these in two additional Samsung MUIC providers: `muic_set_hiccup_mode()` and `muic_afc_request_voltage()` are exported by `drivers/muic/common/muic-core.c` (stock blob SHA `226d874760b5fbf0d59e684066f66c4586e89f72`), while `get_afc_mode()` is exported by `drivers/muic/common/muic_param.c` (stock blob SHA `4d3cd357728063e4f81c44b71001d75a94435c2c`). The stock common MUIC Makefile includes both providers alongside the notifier. This confirms that the first isolated notifier object itself builds, but the full Samsung battery configuration also requires real MUIC core/AFC parameter providers to link.
+
+Do not silence these unresolved references with weak stubs, dummy exports, or by changing battery charging behavior. The next safe step is to map every external dependency and Linux 6.6 API used by the exact stock `muic-core.c` and `muic_param.c`, then port the common provider layer behind disabled-by-default Kconfig options and compile/link it incrementally. Keep SM5714 MUIC hardware driver, AFC/QC operation, PDIC, Type-C manager and VBUS notification disabled until their provider chain and ABI are complete. No charging/accessory runtime behavior has been validated.
+
+Run #31 URL: https://github.com/AmgadDean/NTR/actions/runs/50143561365. Its notifier object compile step passed; the full kernel link failed on the three unresolved symbols above, and artifact upload was skipped. No flashable artifact was produced.
+
+
+### MUIC common header ABI drift found during provider-port preparation
+
+Before copying the stock common providers, the M52 stock `include/linux/muic/common/muic.h` (blob SHA `daa9e0879fc2d5241df5e2510b6d534610b78989`) was compared with the candidate's M52-selected `include/linux/muic/common/muic_a52sxq_m52xq.h` (blob SHA `7dc01d8a3d04eddda8c0aff767e9cb61a6aa9c68`). They are not byte-identical and have substantive differences, not just comments/formatting. The stock header defines additional AFC request cause bits (including MST/MFC), additional probe-state flags, extra M52 accessory enum values (including wireless/low-voltage TA), a `driver_probe_flag` field, and AFC request-cause query declarations/inlines that are absent or different in the candidate header. The candidate has a different POGO enum placement/value form.
+
+This is a hard compatibility gate for `muic-core.c`, `muic_param.c` and the SM5714 driver: their struct layout, enum values and AFC request semantics must be reconciled against the exact M52 stock ABI before source import. Do not overwrite the candidate public header wholesale or assume the matching filename means ABI identity. Next compare all struct/enum members and every call site, then make a minimal documented compatibility patch or adapt the provider sources to the candidate ABI; compile and inspect link symbols after each step. No MUIC core/parameter provider source has been copied into this branch yet.
+
+
+### Isolated MUIC common-provider integration staged for compile/link test
+
+Following the Run #31 failure and the header ABI comparison, the exact M52 stock common providers have been staged in the experimental NTR branch:
+
+- `porting/linux-6.6/muic/muic-core.c` — stock blob SHA `226d874760b5fbf0d59e684066f66c4586e89f72`.
+- `porting/linux-6.6/muic/muic_param.c` — stock blob SHA `4d3cd357728063e4f81c44b71001d75a94435c2c`.
+- `porting/linux-6.6/muic/muic_a52sxq_m52xq.h` — exact stock M52 header blob SHA `daa9e0879fc2d5241df5e2510b6d534610b78989`.
+- The previously staged stock `muic_notifier.c` remains unchanged in the porting inputs.
+
+The branch-specific CI overlay now stages all three common provider sources into the pinned 6.6 candidate and uses the exact stock M52 header in that temporary build tree. The temporary Makefile links `muic-core.o`, `muic_notifier.o`, and `muic_param.o` as one `common_muic.o` composite under the isolated `MUIC_NOTIFIER` test option. Android switch and PDIC-only notifier paths remain disabled and are adapted only in the temporary staged source where the prior audit documented those absent interfaces. The build asserts all component objects and the composite, and records undefined-symbol reports for the individual providers.
+
+This is the next compatibility experiment, not a claim of successful integration. The candidate's original M52 header differed from the stock header; the temporary overlay intentionally uses the stock M52 definition so all compiled objects in this test share the same M52 MUIC struct/enum ABI. If other candidate sources fail against this exact header, that incompatibility must be resolved explicitly rather than hiding it. The next CI run must be reviewed for compiler diagnostics and final link results. No SM5714 MUIC hardware driver, PDIC provider, Type-C manager, VBUS provider, AFC runtime, or charging behavior is enabled or validated by staging these common providers.
+
+
+### Run #40: isolated MUIC common providers and M52 6.6 image compile successfully
+
+Run #40 (https://github.com/AmgadDean/NTR/actions/runs/50163313127) completed successfully on the isolated `upgrade/linux-6.6-android16-m52xq` branch. The earlier Run #38 failure was a workflow assertion error: Kbuild emitted the three provider objects directly under `drivers/muic/common/`, but did not emit the expected `common_muic.o` composite at the path asserted by the script. No compiler or final vmlinux link failure occurred in Run #38. The workflow was corrected in commit `db2aacc3b47390693ab6496204152ae6c47e62e4` to build the three isolated providers directly into the candidate kernel and assert the actual component objects.
+
+Run #40 then passed the full compile step, generated the Linux 6.6.144 arm64 kernel Image and M52 device-tree blob, and uploaded artifact `m52xq-linux-6.6-compile-only` (artifact ID `17168629034`, SHA-256 `059038e63acc737398fd1eb54587761ded2a1b7c1f0d5ea5f57c40f0dff55b00`). The final config retains `CONFIG_SEC_M52XQ_PROJECT=y` and `CONFIG_MACH_M52XQ_EUR_OPEN=y`; the workflow rejects always-permissive SELinux. The MUIC core, notifier and parameter objects all compiled. The notifier undefined-symbol report contains notifier-chain/kernel/sec-class references and no PDIC/Type-C/VBUS notifier provider references; the core still has dependencies on the notifier and AFC/parameter helpers, which are included in this isolated built-in test.
+
+The readiness report still marks SM5714 MUIC unresolved: the candidate tree has no `MUIC_SM5714` driver/Kconfig implementation. This test only compiles the common MUIC providers against a temporary stock-M52 header overlay; it does not integrate those providers into the candidate source repository, validate the SM5714 MUIC register/IRQ path, enable PDIC/Type-C/VBUS event providers, or prove cable detection/AFC/charging behavior. The artifact is compile-only and is not a flashable kernel package. Preserve enforcing SELinux and do not flash it.
+
+**Next gate:** finish the exact SM5714 MUIC dependency/ABI audit against the stock M52 implementation and the candidate's 6.6 MUIC, PDIC, Type-C, VBUS, battery and MFD APIs. Only after that review should the hardware driver be staged as another disabled-by-default compile experiment. Keep the known-good 5.4 branches unchanged.
+
+
+### SM5714 MUIC hardware-driver dependency audit: source found, runtime integration blocked
+
+The stock SM7325/M52 implementation was re-opened from `JingMatrix/samsung_sm7325` and its three source files plus Kconfig/Makefile were inspected. This confirms that the missing hardware layer is not a single self-contained I2C driver:
+
+- `sm5714-muic.c` is the primary MUIC detector/switch driver. It depends on the common MUIC ABI and notifier, SM5714 MFD register/core APIs, the MUIC platform-data/header contract, optional Samsung battery charging helpers, optional PDIC and VBUS notifier APIs, and Samsung parameter/factory interfaces. It also includes the Android `linux/switch.h` interface and legacy Samsung sysfs/platform behavior.
+- `sm5714-muic-afc.c` implements AFC/QC voltage negotiation and depends on the primary driver's shared data and register helpers, Samsung charger power-supply properties, common MUIC notifier, and SM5714 register definitions. This is charging-control code, not safe to enable based on compilation alone.
+- `sm5714-muic-pdic.c` adds Samsung PDIC or Type-C manager notifier integration, battery notifier / SEC PD interfaces, water detection and role/cable event handling. The candidate currently lacks the complete provider chain previously identified.
+- Stock Kconfig only gates `MUIC_SM5714` on `USE_MUIC`; that dependency is too weak for this candidate until the missing interfaces and feature guards are reconciled. Stock Makefile builds the main and AFC objects together and conditionally adds the PDIC companion when `MUIC_SUPPORT_PDIC` is enabled.
+
+The compile-only common-provider success does not close these hardware dependencies. In particular, do not enable `MUIC_SM5714`, `MUIC_SUPPORT_PDIC`, AFC/QC operation, or charger behavior in the M52 config. The candidate's missing Android switch interface, missing provider implementations and unverified differences in the M52 MUIC public ABI remain blockers. Before staging even a disabled-by-default hardware-driver compile target, compare the full stock `sm5714-muic.h` and register headers against the candidate, enumerate all external symbols in the three source files, map each to a real candidate provider, and identify 6.6 API changes. Any first compile test must use an isolated overlay and must not enable the driver in the device configuration.
+
+This is an audit result only; no SM5714 MUIC hardware source has been added to the candidate or NTR kernel tree, and no device behavior is validated.
+
+
+### SM5714 MUIC header comparison: register/MFD ABI matches, common MUIC ABI remains a blocker
+
+The stock M52 implementation at `JingMatrix/samsung_sm7325` was compared with candidate `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6` at pinned candidate commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`. The stock tree was inspected at commit `0538cd9fa9ac90e9fa2582849c2df90640f2e3eb`.
+
+Exact blob comparisons:
+
+- `include/linux/muic/sm/sm5714/sm5714-muic.h`: identical stock and candidate blob SHA `5abbf65b3e4cf463adfeeb52b13a0d105ba37e74`. The chip-specific register definitions, MUIC data structure and function declarations therefore match byte-for-byte at these revisions.
+- `include/linux/mfd/sm/sm5714/sm5714.h`: identical blob SHA `0232ed07614f086a5c39034f95ae63cc2f854d88`.
+- `include/linux/mfd/sm/sm5714/sm5714-private.h`: identical blob SHA `0a4ea4a77579789054b22d1fae3a0ac4bb12c101`.
+
+This is useful positive evidence: no SM5714 chip-register/MFD header port is required at this stage. It does not prove that the candidate MFD implementation, IRQ wiring, regmap behavior or runtime power/charger behavior matches stock.
+
+The common MUIC ABI is still a material blocker. The stock `include/linux/muic/common/muic.h` (700 lines, blob SHA `daa9e0879fc2d5241df5e2510b6d534610b78989`) is not the file selected directly by the candidate's umbrella header. Candidate `include/linux/muic/common/muic.h` dispatches to model-specific headers; for M52 it selects `muic_a52sxq_m52xq.h` (682 lines, blob SHA `7dc01d8a3d04eddda8c0aff767e9cb61a6aa9c68`). Comparing the stock common header with this selected candidate M52 header reveals substantive ABI differences:
+
+- Stock declares AFC request-cause bits `AFC_REQUEST_MST` and `AFC_REQUEST_MFC`, and related request-cause APIs/inlines absent from the candidate M52 header.
+- Stock declares `enum driver_probe_flag` and a `driver_probe_flag` member absent from the candidate M52 header.
+- Stock includes M52 accessory enum values for `ATTACHED_DEV_WIRELESS_TA_MUIC` and `ATTACHED_DEV_LO_TA_MUIC`; the candidate has a different POGO enum form/placement and does not match the stock declarations.
+- These are public header/struct/enum differences. Do not copy the stock SM5714 driver and assume the identical chip header makes it ABI-safe; its includes pull in the selected M52 common MUIC definitions and the common providers already staged for the isolated compile test.
+
+The stock SM5714 MUIC driver Kconfig/Makefile and chip-specific header are present in the stock tree, but the candidate still has no corresponding `drivers/muic/sm/sm5714/` implementation/Kconfig/Makefile. The candidate's SM5714 MFD public headers are identical, while the candidate source/provider implementation and the common MUIC ABI still need an explicit symbol/API audit.
+
+Decision for this iteration: do not copy or enable `sm5714-muic.c`, `sm5714-muic-afc.c`, or `sm5714-muic-pdic.c` yet. Next, inspect the candidate SM5714 MFD implementation and enumerate the three stock MUIC source files' referenced symbols against actual candidate providers; then reconcile the common M52 MUIC enum/struct/API differences without silently changing the working compile-only overlay. Any driver compile must remain a separate disabled-by-default test, with AFC/QC, PDIC/Type-C/VBUS and charging behavior disabled. No hardware source was added and no runtime behavior was tested.
+
+
+### Candidate MFD/provider inventory after header comparison
+
+The candidate does contain an SM5714 MFD implementation, not just its headers:
+
+- `drivers/mfd/sm/sm5714/sm5714_core.c` (blob SHA `d8d0b5f321f4e0cb362125d844ac7f3e11459d6d`) and `sm5714-irq.c` (blob SHA `c05faff7650b3de27574bc3bca59a43975b533c8`) are built through the candidate MFD Makefile.
+- The MFD core conditionally creates the `sm5714-muic` child only when `CONFIG_MUIC_SM5714` is enabled; charger and fuel-gauge child cells are separately gated by their own config symbols.
+- The core exports the expected low-level SM5714 register APIs, including `sm5714_read_reg`, `sm5714_bulk_read`, `sm5714_read_word`, `sm5714_write_reg`, `sm5714_bulk_write`, and `sm5714_write_word`. The matching public and private MFD headers are byte-identical to stock as recorded above.
+
+However, the candidate tree has no `drivers/muic/common/` directory and no `drivers/muic/sm/sm5714/` directory at the pinned commit. The common provider objects used by Run #40 were temporary CI overlay sources, not candidate-tree integration. Several public headers exist without the matching provider implementation: for example, the candidate has `include/linux/usb/typec/common/pdic_notifier.h`, but no Samsung PDIC notifier provider source was found in the candidate tree; the stock MUIC driver also includes `linux/switch.h` and `linux/vbus_notifier.h`, neither of which exists at those paths in the candidate. The stock MUIC main source also references Samsung parameter, USB notification, battery/charging and factory helpers, so those interfaces need individual provider/configuration mapping rather than being treated as satisfied by header presence.
+
+The three stock source files were scanned for their external MUIC/SM5714/PDIC/manager/VBUS/battery helper calls. The main driver reaches into common notifier/parameter APIs, charger and SEC battery helpers, factory parameter access, USB/OTG notification, VBUS notifier registration, and optional PDIC hooks. The AFC companion directly performs AFC/QC negotiation and calls charger power-supply properties and shared MUIC helpers. The PDIC companion requires either Samsung PDIC notifier registration or Type-C manager notifier registration plus Samsung battery notifier/SEC PD interfaces. This confirms that compiling only the primary I2C source would not be a meaningful port validation.
+
+Current decision remains unchanged: keep SM5714 MUIC disabled and do not stage the driver yet. The next safe experiment should first build a dependency matrix from actual candidate source providers and Kconfig symbols, then select the smallest non-charging, non-PDIC source subset for a compile-only check. Do not stub notifier/charging providers merely to force a green build; unresolved runtime providers must remain explicit. No driver source was added, no device configuration was changed, and no hardware operation was tested.
+
+
+### Samsung battery, notifier, USB-notify and factory-provider mapping
+
+A source-tree inventory was performed against the pinned candidate Linux 6.6 commit. This separates APIs that have a real candidate implementation from headers that merely declare interfaces.
+
+**Available candidate providers / APIs**
+
+- SEC battery implementation exists under `drivers/battery/common/`, including `sec_battery.c` (blob SHA `517338cb8e05276dfd736ab1921a12a5ebfd5ded`) and `sec_battery_thermal.c` (blob SHA `a2d03b792628c79c35eec6c0e88a89df900f4463`). The M52-specific battery header is present and selected by the M52 project configuration.
+- The candidate M52 battery common header `include/linux/battery/sec_battery_common_a52sxq_m52xq.h` (blob SHA `246c36a780e200258ac3cc4fe164b365a3637018`) defines `psy_do_property` as a power-supply helper macro. It is not a missing standalone function provider; its behavior still depends on the registered power-supply devices/properties.
+- `drivers/samsung/sec_class.c` (blob SHA `8987a4597a75634933906fb8effa9228c65e54c1`) implements and exports `___sec_device_create` and `sec_device_destroy`. This is a real provider for the SEC class API used by the MUIC common sources.
+- Candidate SM5714 MFD core/IRQ providers are present, as described in the preceding section, and expose the low-level register access needed by the MUIC layer.
+
+**Headers without a matching provider found in this candidate tree**
+
+- `include/linux/samsung/sec_param.h` declares `sec_set_param`, but no Samsung SEC parameter implementation source was found in the candidate tree inventory. The stock MUIC main driver uses this for factory/parameter persistence. Do not enable that code path until the provider is found or the call is correctly guarded by a verified feature configuration.
+- `include/linux/usb_notify.h` declares `get_otg_notify` when its feature is enabled and supplies a NULL inline fallback when disabled. The corresponding Samsung USB notification provider source was not found in the candidate tree. Keep USB notification-dependent paths disabled for an initial compile test.
+- `include/linux/battery/battery_notifier.h` declares the battery/PDIC notifier registration API, but no corresponding notifier provider source was found. The stock PDIC companion cannot be enabled based on this header alone.
+- `include/linux/usb/typec/common/pdic_notifier.h` and `include/linux/usb/typec/manager/usb_typec_manager_notifier.h` expose declarations/types, but no matching Samsung PDIC or Type-C manager notifier provider implementation was found in the candidate tree. The manager header itself includes the absent `linux/vbus_notifier.h` when VBUS notifier support is selected.
+- The stock MUIC driver includes `linux/switch.h`, which is absent from the candidate at that path. This is not an ordinary unused include: stock MUIC sysfs/switch behavior must be understood or safely isolated before integrating the primary driver.
+- No `drivers/muic/common/` implementation exists in the pinned candidate source tree. The common MUIC providers used in the earlier successful compile-only run were copied into a temporary CI overlay from stock; they are not candidate-native providers.
+
+**Battery coupling**
+
+The candidate SEC battery implementation includes MUIC-dependent thermal logic under `CONFIG_MUIC_NOTIFIER`, including an external declaration for `muic_set_hiccup_mode()`. This symbol was provided by the stock `muic-core.c` in the prior temporary overlay, which is why the common-provider compile experiment could link. This proves a compile dependency only. It does not establish that the candidate's battery charging policy, SM5714 charger power-supply properties, AFC negotiation, or hiccup behavior is correct on M52 hardware.
+
+**Safe next test boundary**
+
+A minimal primary-MUIC compile experiment may be possible only after the stock common M52 MUIC ABI is reconciled and the absent feature providers are explicitly excluded through verified Kconfig guards. Keep factory parameter persistence, Android switch integration, USB/OTG notification, PDIC/manager/VBUS notifier, AFC/QC negotiation and charging-control paths disabled. Do not add dummy provider stubs that return success or pretend to implement hardware events. If a source cannot compile without one of those providers, record it as a blocker rather than disguising it.
+
+No candidate driver source, Kconfig, Makefile, or M52 device configuration was changed in this iteration. This remains a source audit; no new build or hardware validation was performed.
+
+
+### SM5714 MUIC compile-boundary review (2026-12-18)
+
+The stock driver build rules were checked directly. Stock Kconfig exposes `MUIC_SM5714` with only `depends on USE_MUIC`; this dependency is insufficient for the candidate because the driver also relies on Samsung-specific switch, parameter, battery, notifier and USB interfaces. Stock Makefile always links the primary I2C detector and AFC companion together into `muic_sm5714.o`; the PDIC companion is conditionally added under `MUIC_SUPPORT_PDIC`. Therefore there is no stock Kconfig switch that cleanly selects a harmless detector-only build while excluding AFC.
+
+The primary source includes `<linux/switch.h>` unconditionally. It also includes `<linux/usb/typec/common/pdic_param.h>` unconditionally, although that header supplies inline fallbacks when `CONFIG_PDIC_NOTIFIER` is disabled. The Samsung SEC parameter header is included when `MUIC_SM5714` is built-in on the QCOM path; the candidate has the declaration header but no matching provider implementation found in the prior inventory. The optional PDIC, VBUS, battery and factory sections are guarded by their respective config symbols, but the unconditional switch include remains a hard integration gap. Removing the include in a temporary CI copy would not implement the Android switch ABI or validate the sysfs behavior.
+
+The AFC companion is not merely a passive helper: its exported functions request or disable AFC/QC voltage changes and interact with the SM5714 registers and charger power-supply properties. A compile-only build of this file must never be interpreted as safe charger support. Stock Makefile's unconditional pairing means an isolated compile experiment would need a clearly labelled temporary test Makefile that builds only the primary object, and only after its remaining compile-time dependencies are resolved. It must not be wired into the M52 device configuration or exposed as a working MUIC driver.
+
+The PDIC companion is a separate and currently blocked path. It includes Samsung PDIC or Type-C manager notifier interfaces and battery notifier/SEC PD interfaces. Candidate header presence is not provider availability; the provider-source gaps recorded above remain. Keep `MUIC_SUPPORT_PDIC`, PDIC notifier, Type-C manager notifier and VBUS notifier paths disabled.
+
+**Decision:** do not add the stock SM5714 MUIC sources or a `MUIC_SM5714` Kconfig entry to the candidate tree yet. The safe next implementation step is to prepare a temporary, disabled-by-default compile harness for the primary detector source only, first auditing every unconditional include and external symbol and proving that no AFC/QC, PDIC, factory persistence or charger-control path is compiled. If the primary source cannot be built without deleting meaningful interfaces or adding fake providers, stop and record the blocker rather than manufacturing a green result. No driver source, device config, charging behavior or runtime integration was changed in this review.
+
+
+### Stock Android switch class and SEC parameter provider audit (2026-12-18)
+
+Inspected exact M52 stock sources and the pinned Linux 6.6 candidate tree.
+
+**Android switch class**
+- Stock M52 has `include/linux/switch.h` and `drivers/switch/switch_class.c`; the legacy API exposes `switch_dev_register()`, `switch_dev_unregister()`, `switch_get_state()` and `switch_set_state()`.
+- The candidate has neither the header nor the switch-class provider source at those paths.
+- This is a real interface gap, not a missing include that can safely be deleted. The SM5714 MUIC source uses the legacy switch interface for Android-facing accessory state/sysfs behavior. A local stub would allow compilation while silently removing that behavior, so it is not acceptable.
+- Porting the old switch class requires a deliberate Linux 6.6 API/lifetime/sysfs review and a decision whether the Android userspace ABI is still required by the target One UI userspace. No switch implementation was copied or enabled.
+
+**Samsung SEC parameter provider**
+- Stock M52 has `drivers/samsung/sec_param.c` and the `include/linux/sec_param.h` forwarding header plus `include/linux/samsung/sec_param.h` data/API declarations.
+- The candidate contains the SEC parameter headers, but the pinned candidate tree does not contain `drivers/samsung/sec_param.c`; its `drivers/samsung/Makefile` only builds `sec_class.o`. Thus header presence does not establish that the required `sec_set_param()` / related storage operations have a provider.
+- The stock provider accesses Samsung's dedicated `param` partition and contains older kernel file/address-limit handling. It must not be copied blindly into 6.6 or exercised without validating the M52 partition layout, write semantics, and modern kernel API conversion. The MUIC's AFC-disable persistence path must remain disabled until this is resolved.
+- The stock M52 parameter structure is persistent on-disk ABI. Do not change its field order, conditional layout, offsets, or write behavior as part of this port.
+
+**Decision / next dependency order**
+1. Treat Android switch class as a required userspace-ABI decision; either port and test the complete class or leave SM5714 MUIC blocked.
+2. Treat SEC parameter storage as a separate high-risk persistence port; audit the exact M52 stock partition layout and all callers before implementation.
+3. Keep AFC/QC, factory-mode writes, PDIC, VBUS notifications and MUIC hardware detection disabled until each provider is implemented and validated.
+4. No stock provider source was added to the candidate or NTR porting overlay in this step. No kernel configuration or runtime behavior changed.
+
+
+### Deeper M52 switch and SEC parameter source review (2026-12-18)
+
+This pass inspected the exact stock implementations rather than relying only on their headers.
+
+**SEC parameter storage findings**
+- Stock implementation: `AmgadDean/m52-ost`, branch `sep-15/stock`, `drivers/samsung/sec_param.c`; persistent structure/API: `include/linux/samsung/sec_param.h`.
+- The stock provider opens the fixed path `/dev/block/bootdevice/by-name/param`. It computes the main structure offset as `SEC_PARAM_FILE_SIZE - 0x100000`, where `SEC_PARAM_FILE_SIZE` is `CONFIG_SEC_PARAM_SIZE`. The header comments that the configured partition size varies by platform; this source inspection does **not** establish the actual M52 partition size, block-device mapping, or that the candidate 6.6 boot environment will expose the same by-name path.
+- Stock parses a `sec_param_file_size=` command-line argument into `param_file_size`, but the inspected implementation does not use that variable to select or validate the offset. Do not treat the presence of this argument as proof of a correct partition size.
+- The worker uses legacy `set_fs(KERNEL_DS)` and `vfs_read/vfs_write` with a kernel buffer cast to `__user`. Linux 6.6 has no compatible `set_fs` model; the provider needs a deliberate modern kernel read/write design, not a mechanical API rename.
+- More seriously, the stock worker does not check the return value of `vfs_read()` or `vfs_write()`; after either call it marks the operation successful. A 6.6 port must check negative errors and short I/O, validate bounds and preserve the existing on-disk format. Blindly preserving this success reporting could make callers believe persistent settings were saved when they were not.
+- The provider serializes operations with a mutex and work/completion pair, reloads the whole `struct sec_param_data` before field updates, and writes the structure back at the fixed offset. The structure contains config-conditional fields and reserved padding. Its exact size/layout therefore depends on the matching stock configuration. Keep field order, conditional layout, offsets, and reserved bytes unchanged; compare generated sizes/offsets against the stock M52 build before any write-capable port.
+- The source has extra separately addressed SEC QUEST regions. These are also offset-sensitive and must not be enabled unless their partition boundaries and exact structures are independently confirmed.
+- No reliable M52 fstab/partition-table evidence was established in this pass, and no runtime read-only probe of the device's actual `param` partition was performed. The exact partition size, by-name symlink creation, access permissions, and vendor_boot/init mount timing remain open questions.
+- **Decision:** do not import or enable `CONFIG_SEC_PARAM` in the 6.6 port. Keep AFC-disable persistence, factory writes, and all other SEC parameter consumers disabled until the partition mapping and ABI are proven and a checked, read-only-first Linux 6.6 implementation is reviewed.
+
+**Android switch class source findings**
+- Stock `drivers/switch/switch_class.c` creates a `switch` class and per-device `name`/`state` attributes, and emits `KOBJ_CHANGE` uevents with `SWITCH_NAME` and `SWITCH_STATE` when the state changes. This confirms that it is an observable userspace ABI, not merely a C helper library.
+- The stock implementation uses the pre-6.6 `class_create(THIS_MODULE, "switch")` form. A Linux 6.6 port must use the current class API and review error handling and device lifetime. The stock unregister path also calls `dev_set_drvdata()` after `device_destroy()`; do not copy that ordering without reviewing the device lifetime and correcting teardown safely.
+- A faithful port must preserve expected sysfs names, state formatting, uevent environment variables, and update semantics if the M52 One UI userspace consumes them. Simply deleting the MUIC include or substituting a no-op switch provider would compile away functionality.
+- **Decision:** no switch source was copied. Before porting, inventory stock MUIC and other drivers' registered switch names/states and find matching userspace consumers in the target M52 firmware. Then port the complete class with Linux 6.6 lifetime/API fixes and test sysfs plus uevents.
+
+**Next safe work unit**
+1. Identify the M52 stock `param` partition size and exact partition map from the matching firmware/device configuration (not a generic SM7325 layout).
+2. Compare the stock M52 `CONFIG_SEC_PARAM_SIZE`, config-dependent structure size/offsets, and all `sec_get_param()` / `sec_set_param()` call sites against the target configuration.
+3. Inventory switch device names/states and firmware userspace consumers before deciding the Android switch ABI is mandatory.
+4. Keep the SEC parameter provider, switch class, SM5714 MUIC, AFC/QC and factory persistence out of the candidate build until those checks pass.
+
+No source code, Kconfig, Makefile, or device configuration was changed. This is documentation-only progress; no new build was run and no flashable or bootable artifact was produced.
+
+
+### M52 stock configuration cross-check (2026-12-18)
+
+The stock M52 EUR-open and SWA-INS defconfigs were located under `arch/arm64/configs/vendor/` and checked against the SEC parameter Kconfig:
+
+- Both stock M52 defconfigs set `CONFIG_SEC_PARAM=y` and `CONFIG_SEC_PARAM_SIZE=0xA00000` (10 MiB).
+- Both set `CONFIG_SWITCH=y`. This is strong evidence that the legacy Android switch class is part of the stock M52 kernel configuration, although matching userspace consumption still needs confirmation.
+- With the stock header's formula, the main SEC parameter structure begins at `0xA00000 - 0x100000 = 0x900000` (9 MiB) into the named parameter block. This is a derived stock-config offset, **not** proof that a candidate 6.6 device exposes the same block or path.
+- The candidate 6.6 `arch/arm64/configs/vendor/m52xq.config` contains no `CONFIG_SEC_PARAM`, `CONFIG_SEC_PARAM_SIZE`, or `CONFIG_SWITCH` setting. Its earlier successful compile therefore did not include either provider.
+- The stock `SEC_PARAM_SIZE` Kconfig default is also 10 MiB, but retain the explicit M52 defconfig value as the reference. Do not infer partition geometry from the Kconfig value alone; still verify the exact M52 firmware partition map and `/dev/block/bootdevice/by-name/param` symlink before any I/O.
+
+**Updated port decision:** SEC parameter storage is a real stock M52 feature with a known configured 10 MiB parameter block and a 9 MiB structure offset, but remains unported and unsafe to enable until the actual partition mapping and ABI checks are complete. The Android switch class is explicitly enabled in stock M52 defconfigs and should be treated as a required compatibility feature unless target One UI userspace testing proves otherwise. No config was enabled in the Linux 6.6 branch.
+
+
+### Partition-map and AFC persistence caller check (2026-12-18)
+
+The stock M52 device-tree and direct MUIC caller were checked for evidence that would justify enabling SEC parameter writes:
+
+- The M52 EUR-open revision 5 DTS contains a `sec_debug_partition` node, but no declaration of the Samsung `param` block and no evidence establishing the block's physical start/size or the runtime `/dev/block/bootdevice/by-name/param` symlink. The debug partition is a separate facility and must not be mistaken for the SEC parameter partition.
+- The stock M52 defconfig explicitly sets the SEC parameter size to 10 MiB, and the provider calculates the main structure offset as 9 MiB. This confirms the software's expected layout, not the actual partition geometry or block mapping.
+- The stock SM5714 MUIC caller `sm5714_muic_set_afc_disable()` writes `param_index_afc_disable` through `sec_set_param()` only when `CONFIG_SEC_PARAM` is enabled. It also sends the value to the Samsung battery power-supply property `POWER_SUPPLY_EXT_PROP_HV_DISABLE`. A missing or fake SEC parameter provider is therefore not a safe substitute: the in-memory AFC flag and battery HV-disable state could change while persistence silently fails.
+- The stock provider's command-line `sec_param_file_size=` parser stores a value but the inspected implementation still computes its offset from the compile-time `CONFIG_SEC_PARAM_SIZE`. The parsed runtime value is not used to validate the file, offset, or I/O range.
+- The kernel source repository does not include the matching Android fstab/init configuration or a complete M52 UFS GPT/partition map. Without those matching firmware/device artifacts, the path and geometry cannot be independently verified from this source tree.
+
+**Decision:** keep `CONFIG_SEC_PARAM` disabled and do not port or call the provider. Before a write-capable implementation, obtain the matching M52 firmware's partition map and fstab/ueventd configuration, confirm the actual `param` partition size and symlink, and compare the persistent structure size/field offsets under the exact M52 build configuration. A read-only diagnostic should precede any write test; no AFC-disable or factory parameter writes should be used as the first validation.
+
+No driver, Kconfig, Makefile, device-tree, or kernel config was changed. This pass is source-level only; no partition was read or written and no build was run.
+
+### Android switch class caller audit (2026-12-18)
+
+The stock Android switch provider and first-stage MUIC consumers were rechecked before any Linux 6.6 port:
+
+- Stock `drivers/switch/switch_class.c` implements a global `switch` class, registers one device per `switch_dev`, exposes read-only `name` and `state` attributes, and sends `KOBJ_CHANGE` uevents carrying `SWITCH_NAME=<name>` and `SWITCH_STATE=<state>`. The stock `switch_dev` structure includes optional name/state formatting callbacks; preserve these semantics rather than implementing only a minimal state integer.
+- Stock M52 `drivers/switch/Makefile` builds `switch_class.o` under `CONFIG_SWITCH`; stock M52 defconfigs set `CONFIG_SWITCH=y` (recorded above). This is strong evidence that the ABI belongs in the target compatibility set.
+- The stock class has lifecycle defects that must not be copied: registration can leave a device behind on attribute setup failure; unregister destroys the device and then calls `dev_set_drvdata()` through the destroyed device pointer; teardown and concurrent state updates are not explicitly serialized. A 6.6 port needs correct unwind paths, device reference/lifetime handling, and synchronization around state and uevent generation.
+- The legacy `class_create(THIS_MODULE, "switch")` call must be converted to the Linux 6.6 `class_create("switch")` API. Keep externally visible class/device/attribute names and uevent variable spelling stable.
+- The stock SM5714 MUIC main source includes `linux/switch.h`, but targeted inspection found no direct `switch_dev_register()`, `switch_set_state()`, or `switch_get_state()` calls in that file; it invokes a platform `init_switch_dev_cb` callback during setup. The callback provider and all `struct switch_dev` registration sites still need a complete source-level inventory before wiring the class into 6.6.
+- GitHub indexed code search did not return usable caller results for the stock repository, so the absence of additional callers is not established. Do not infer that the class can be omitted based on the single MUIC file inspection.
+- Candidate Linux 6.6 still lacks both `include/linux/switch.h` and the Android switch class provider. Do not strip the include as a permanent fix, create a no-op shim, or enable `CONFIG_SWITCH` until implementation and callback ownership are resolved.
+
+**Decision:** retain Android switch class as a required compatibility target based on stock M52 defconfigs, but defer source integration until the complete set of registration/callback owners and target userspace expectations for switch device names/states are identified. No switch source or config was changed in this pass. No build was run and no flashable or bootable artifact was produced.
+### Stock M52 switch registration and callback ownership (2026-12-18)
+
+A direct source scan of the stock M52 common MUIC files resolved the previously unknown `init_switch_dev_cb` owner and identified the actual Android switch devices:
+
+- `drivers/muic/common/muic-core.c` owns `muic_init_switch_dev_cb()` and `muic_cleanup_switch_dev_cb()`. The callback registers two Android switch-class devices when `CONFIG_ANDROID_SWITCH` or `CONFIG_SWITCH` is enabled: `dock` (used by DockObserver) and `uart3` (used for UART/JIG state).
+- `muic_send_dock_intent()` updates `dock`; the UART/JIG notifier path updates `uart3`. The callback unregisters both during cleanup, checking each device pointer before unregistering.
+- `drivers/muic/common/muic_notifier.c` has a third switch-class device, `attached_muic_cable`, but both its declaration/update path and registration are guarded by `CONFIG_SEC_FACTORY` plus switch support. Treat this as a factory-only ABI; do not enable it in a normal user build without matching factory requirements.
+- The same notifier file separately creates `switch_device` using `sec_device_create(NULL, "switch")`. This is a Samsung SEC-class device, not a `switch_dev` registered in the Android switch class. `drivers/muic/common/muic_sysfs.c` attaches the MUIC attribute group to that device. These two interfaces must not be conflated.
+- `sm5714-muic.c` calls the platform `init_switch_dev_cb` during its setup, confirming that the `dock` and `uart3` registrations are provided by the common MUIC core rather than the chip-specific SM5714 driver.
+- The source inventory therefore establishes the common MUIC core as the active owner for `dock` and `uart3`, with the factory-only notifier path as a conditional owner for `attached_muic_cable`. The stock switch class remains required for normal M52 dock/UART compatibility.
+
+**Linux 6.6 port boundary:** port the Android switch class provider/header and common MUIC core callback together, retaining the `dock` and `uart3` names, state values, sysfs formatting and uevent variables. Keep `attached_muic_cable` behind the existing factory condition. Keep the separate SEC `switch` device and its MUIC sysfs group on the SEC-class provider; do not replace it with the Android switch class.
+
+**Still unresolved:** matching One UI framework consumers and the full mapping of MUIC dock/UART state values to userspace behavior have not been runtime-verified. The stock class implementation also needs the lifecycle/error-path fixes described above. No source or config was changed in this pass; no build or device test was run.
+
+### Candidate Linux 6.6 SEC-class and MUIC-core boundary (2026-12-18)
+
+A direct inspection of candidate commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f` clarifies which pieces can be reused and which are absent:
+
+- Candidate `drivers/samsung/sec_class.c` already provides the Samsung SEC class. It uses the Linux 6.6-compatible `class_create("sec")` API (guarded for kernels >= 6.4), and exports `___sec_device_create()`, `sec_dev_get_by_name()`, and `sec_device_destroy()`. Candidate `include/linux/sec_class.h` forwards to `include/linux/samsung/sec_class.h`; the latter provides the expected `sec_device_create(drvdata, fmt)` macro when `CONFIG_DRV_SAMSUNG` is enabled.
+- This SEC-class provider is distinct from the Android switch class. It can continue to own the stock MUIC `muic` and `switch` SEC-class devices and their sysfs groups; do not duplicate or replace it with Android switch-class code.
+- Candidate tree inventory confirms that `include/linux/muic/common/` headers and `include/linux/muic/sm/sm5714/sm5714-muic.h` exist, including the M52-selected `muic_a52sxq_m52xq.h`, but there is no `drivers/muic/common/muic-core.c`, no `drivers/muic/common/Makefile` or Kconfig, and no Android `include/linux/switch.h`, `drivers/switch/switch_class.c`, or `drivers/switch/` provider directory in the candidate tree.
+- Candidate M52 MUIC headers still declare the common platform-data callbacks, including `init_switch_dev_cb` and `cleanup_switch_dev_cb`, and the chip header carries the SM5714 device interface. Those declarations do not supply the callback implementation or the common MUIC provider. A successful compile of the earlier notifier/core/param overlay therefore must not be read as proof that the candidate tree has a complete MUIC stack.
+- The stock common MUIC core owns the callback that registers Android switch devices `dock` and `uart3`; the SM5714 driver calls through the callback. The port therefore needs the Android switch provider/header and a Linux 6.6-compatible common MUIC core together, not a header-only shim or a no-op callback.
+- The stock switch class exposes the `switch` class, per-device `name` and `state` attributes, and `SWITCH_NAME` / `SWITCH_STATE` change uevents. Any port must retain those externally visible names and values while fixing error unwinding, device lifetime, and state-update synchronization. Convert `class_create(THIS_MODULE, "switch")` to the Linux 6.6 API.
+- The stock MUIC core references Samsung SEC class for its separate `muic` device and Android switch class for `dock` / `uart3`. Preserve this split. Factory-only `attached_muic_cable` remains gated by its existing factory condition.
+
+**Decision:** the candidate SEC-class provider is suitable as the basis for the MUIC SEC-device path; no replacement SEC-class port is needed. The missing Android switch provider and common MUIC core remain explicit integration blockers. Next implementation boundary is a controlled port of the switch provider/header and stock M52 common MUIC core, with compatibility fixes and dependency review before enabling SM5714 MUIC. Do not enable AFC, PDIC, Type-C, VBUS, or SEC-param write paths as part of this step.
+
+No source, Kconfig, Makefile, device-tree, or kernel config was changed in this pass. This is source-tree inspection only; no build or device test was run.
+
+
+### Android switch-class first-stage Linux 6.6 port (2026-12-18)
+
+A tracked first-stage port has now been added under `porting/linux-6.6/switch/`:
+
+- `switch.h` defines the Android switch device interface and retains the legacy device fields and optional name/state formatting callbacks. It adds a per-device mutex for state synchronization.
+- `switch_class.c` creates the `switch` class with the Linux 6.6 `class_create("switch")` API; provides `name` and `state` read-only attributes; emits `KOBJ_CHANGE` with `SWITCH_NAME` and `SWITCH_STATE`; and exports register, unregister, get-state and set-state functions.
+- Registration failure paths remove any successfully-created sysfs attribute and destroy the device. Unregister removes attributes and destroys the device before clearing the stored pointer; it no longer dereferences the destroyed device.
+- Kconfig and Makefile fragments add a dedicated `CONFIG_SWITCH` built-in provider.
+- The isolated CI overlay now stages this provider/header into the pinned Linux 6.6 candidate, enables `CONFIG_SWITCH=y`, and no longer strips the stock M52 common MUIC core's `linux/switch.h` include. The compile step asserts `drivers/switch/switch_class.o` in addition to the existing MUIC objects.
+
+**Validation status:** workflow run #54 was queued after commit `7a2e5c8b496bd9efea8c883bfe6970933770aeeb` (run ID `50217957009`). Until that run completes, this is an unvalidated source port. Even if it compiles, it proves only the class provider and common MUIC core compile against the staged Linux 6.6 candidate; it does not validate Android userspace uevents/sysfs, dock/UART accessory behavior, or SM5714 MUIC hardware. The candidate repository itself has not been modified; these files are tracked in NTR and overlaid in CI.
+
+**Known follow-up review before runtime use:** verify all external switch-class callers and exact userspace state expectations; review callback/unregister concurrency and the case where registering `uart3` fails after `dock` registration; then integrate the common MUIC core only after its wider dependency set is mapped. Do not enable factory-only switch devices, AFC, PDIC, Type-C, VBUS, or SEC-param write paths in this step.
+
+### Android switch and common MUIC provider compile validation (2026-12-18)
+
+The corrected provider and the current isolated MUIC overlay have now passed the Linux 6.6 compile-only workflow.
+
+- Validation workflow run: [50223471328](https://github.com/AmgadDean/NTR/actions/runs/50223471328), conclusion: success.
+- Candidate source remains pinned to `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6` commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`.
+- The workflow generated `arch/arm64/boot/Image` and `qcom/sm7325-samsung-m52xq.dtb`.
+- Explicitly compiled and checked the Android switch provider, common MUIC core, MUIC notifier and parameter provider, and the previously enumerated M52 panel, STM/Synaptics touch, SM5714 MFD/charger/fuel-gauge, SEC battery and fingerprint objects.
+- The switch provider's prior Clang failure was caused by over-escaped newline/NUL character literals. These were corrected in commit `7e09137b7c521c7557b9273b4743b6d12ef8eaf8`; the successful workflow includes that correction.
+- This remains an overlay-based compile check. It does not mean the candidate upstream repository or the NTR kernel source branch contains a fully integrated Linux 6.6 source tree, and it does not validate runtime behavior or a boot image.
+
+**MUIC lifecycle review:** the common-core overlay now unwinds partial registration: if the second switch device fails, the first is unregistered; if cable-data notifier registration fails, the dock notifier is unregistered; error paths destroy the SEC MUIC device when created and unregister any switch devices that were successfully registered. Normal cleanup unregisters both notifier blocks before destroying the SEC device and switch devices. The compile job validates syntax/object generation only; failure injection and runtime notifier teardown ordering remain untested.
+
+**Next blockers:** obtain and audit the exact M52 Novatek touchscreen controller source rather than enabling the unrelated candidate Novatek driver; then complete the SM5714 MUIC driver dependency/ABI audit. Do not enable AFC/PDIC/Type-C/VBUS notifier paths, SEC-param writes, or generate a flashable artifact until those integrations and boot-layout requirements are verified.
+
+
+### Exact M52 Novatek NT36xxx comparison (2026-12-18)
+
+Compared the stock M52 driver from `AmgadDean/m52-ost` branch `sep-15/stock` with the pinned Linux 6.6 candidate at `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6` commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`.
+
+**Controller identity matches:** both trees use the NT36xxx driver directory, I2C name `NVT-ts`, hardware address `0x62`, M52 reset/interrupt GPIO definitions, and the same Novatek source revision marker. This is the correct driver family to investigate for M52; do not substitute the unrelated `novatek-nvt-ts.c` driver.
+
+**Exact file comparison:**
+
+- Byte-identical: `nt36xxx_fw_update.c`, `nt36xxx_mp_ctrlram.h`, `nt36xxx_mem_map.h`, `Kconfig`, and `Makefile`.
+- Different: `nt36xxx.c`, `nt36xxx.h`, `nt36xxx_ext_proc.c`, and `nt36xxx_mp_ctrlram.c`.
+- Candidate changes include Linux 5.6+ `proc_ops` compatibility paths, a DRM panel-notifier build guard, conditional inclusion of the Qualcomm Haven trusted-touch header, and trusted-touch memory-lending logic that differs from the stock M52 version. The MP source also contains a small `snprintf` size-argument correction and an OF parsing implementation difference.
+- The stock header includes the Haven IRQ-lend header unconditionally; the candidate correctly makes it conditional on `CONFIG_NOVATEK_TRUSTED_TOUCH`. Trusted touch must remain disabled unless the matching Haven interfaces and runtime ownership protocol are integrated and tested.
+
+**Port decision:** use the candidate's Linux 6.6 compatibility adaptations as the starting point, while preserving the exact M52 controller configuration, firmware-update code, memory map, and M52-specific behavior. Do not overwrite the candidate with the older stock files wholesale. Before enabling the driver, audit the full main-driver diff for probe/remove, IRQ, regulator/GPIO, suspend/resume, panel notifier, firmware update, and device-tree resource assumptions; separately verify that the M52 DTS actually instantiates this NT36xxx device and supplies its required resources. Keep diagnostic procfs and manufacturing-test features disabled unless their dependencies and permissions are validated.
+
+**Validation status:** source comparison only. No NVT source was added to the NTR porting overlay, no NVT Kconfig symbol was enabled, and no NVT object was compiled or device-tested in this pass. Next step is a focused compatibility/resource audit and then an isolated compile-only overlay with trusted touch, MP tests, and optional diagnostics disabled initially.
+
+
+**M52 device-tree binding cross-check:** the pinned candidate's `arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts` contains an enabled `touchscreen@62` node with `compatible = "novatek,NVT-ts"`, `reg = <0x62>`, IRQ GPIO 81, and reset GPIO 105. The candidate NT36xxx driver has the exact OF match string and parses `novatek,irq-gpio` and `novatek,reset-gpio`. This is a strong binding/resource match. It is still necessary to verify polarity, pinctrl states, GPIO acquisition/error handling, and whether the driver's fixed edge-trigger setting is compatible with the DTS interrupt declaration before enabling it.
+
+
+### Novatek NT36xxx resource and lifecycle audit (2026-12-18)
+
+A focused read of the pinned candidate's `nt36xxx.c`, `nt36xxx.h`, and M52 DTS found several issues that must be corrected or resolved before this driver can be staged in the 6.6 overlay:
+
+- **IRQ trigger mismatch:** the M52 DTS node declares `interrupts = <81 IRQ_TYPE_LEVEL_LOW>`, while the candidate NT36xxx header hard-codes `INT_TRIGGER_TYPE IRQ_TYPE_EDGE_RISING`. The driver requests its threaded IRQ using that hard-coded trigger. Do not enable this combination as-is. Confirm the stock M52 interrupt electrical behavior and use one consistent DTS/driver trigger configuration.
+- **GPIO handling is legacy and weakly validated:** `nvt_parse_dt()` calls `of_get_named_gpio()` for `novatek,reset-gpio` and `novatek,irq-gpio` but returns no status and does not reject deferred/invalid GPIO results. `nvt_gpio_config()` silently skips invalid GPIOs, while later code calls `gpio_to_irq()`. Convert to checked descriptor/IRQ handling or, at minimum, propagate errors and validate both resources before touching hardware. The DTS also declares pinctrl active/suspend states; the driver currently does not select those states itself.
+- **IRQ setup needs hardening:** `gpio_to_irq()` is assigned to `client->irq` and tested only as a truthy value, rather than explicitly rejecting negative errors. The requested trigger is independent of the DTS `interrupts` declaration, so this is the concrete level-low/edge-rising conflict above.
+- **Remove-path allocation mismatch:** probe allocates `ts` with `devm_kzalloc()`, but remove later calls `kfree(ts)`. Device-managed memory must not be manually freed; this is a double-free risk during unbind/remove and must be fixed before use.
+- **Global singleton:** the driver stores its instance in a global `struct nvt_ts_data *ts` and many helpers use that global. This is not safe for multiple instances and complicates probe failure/remove ordering. Convert helpers to per-device state where practical before treating it as a robust upstreamable driver.
+- **Touchscreen alternatives in candidate DTS:** the M52 DTS currently marks STM at I2C 0x49, Synaptics at 0x4b, and Novatek at 0x62 all `status = "okay"`, with shared interrupt GPIO 81 and related pinctrl resources. These may be alternative controller descriptions, not three devices to activate together. Confirm the actual M52 hardware/stock DT selection and enable only the correct controller node for the target firmware configuration.
+
+**Decision:** do not yet add the NT36xxx driver to the CI overlay or enable its Kconfig. First reconcile the IRQ trigger with the stock M52 DTS/driver behavior, correct resource/error handling and the devm/free mismatch, and identify the actual active touchscreen controller. Keep trusted touch, MP/manufacturing tests, procfs diagnostics, and boot-time firmware-update behavior disabled in the first isolated build unless each dependency and firmware path is separately justified.
+
+**Validation status:** source audit only. No NVT source, Kconfig, Makefile, or DTS change was made; no NVT object was compiled and no touchscreen was tested on hardware.
+
+
+### Stock M52 EUR-open touchscreen selection cross-check (2026-12-18)
+
+The exact stock M52 EUR-open W00 R05 DTBO was located at `arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_eur_open_w00_r05.dts` in `AmgadDean/m52-ost` branch `sep-15/stock`.
+
+- Stock fragment 46 sets `qcom,i2c-touch-active = "novatek,NVT-ts"` and creates the `novatek@62` node with the same `novatek,NVT-ts` compatible, I2C address `0x62`, GPIO 81 interrupt and GPIO 105 reset. This is direct evidence that the Novatek NT36xxx path is the selected controller for this specific EUR-open W00 R05 stock DTBO.
+- The same stock DTBO also contains a Synaptics node in a separate fragment. The active-controller selector is significant: do not infer that all controller alternatives should be active simultaneously. The candidate simplified M52 DTS currently exposes STM, Synaptics and Novatek nodes as enabled but does not reproduce the stock `qcom,i2c-touch-active` selector. The port must preserve the target variant's selected controller semantics.
+- The stock M52 `nt36xxx.h` also defines `INT_TRIGGER_TYPE IRQ_TYPE_EDGE_RISING`. The stock EUR-open R05 DTBO's encoded interrupt specifier is `<0x51 0x2008>`, while the candidate simplified DTS expresses `IRQ_TYPE_LEVEL_LOW`. The legacy driver obtains an IRQ from the GPIO and passes its header-defined trigger flags to `request_threaded_irq()`; it does not simply inherit the DT interrupt trigger. Therefore this is a pre-existing stock driver/DT encoding inconsistency, not evidence that the 6.6 candidate alone changed the trigger. Preserve the stock driver's behavior for the compile port, but flag it for hardware verification rather than silently changing to level-low.
+- The stock NT36xxx header confirms the same 1080x2408 geometry, 10 touch slots, reset support, firmware filename `novatek_ts_fw.bin`, and the same edge-rising trigger macro. The stock DTBO additionally includes trusted-touch VM properties. Those properties must not be activated in the first 6.6 port; trusted touch remains disabled until the matching Haven implementation and secure-world protocol are proven.
+
+**Updated decision:** Novatek is the correct controller to port for the stock EUR-open W00 R05 DTBO. Proceed with an isolated NT36xxx compile-only port, preserving the selected-controller property and stock controller configuration, while disabling trusted touch, MP/manufacturing tests and optional diagnostics initially. Before enabling the DT node on a device, fix the devm allocation/free mismatch and harden GPIO/IRQ resource validation; retain the stock edge-rising setting pending real hardware confirmation.
+
+**Scope note:** this establishes the stock EUR-open W00 R05 DTBO selection only. Confirm the exact board ID/hardware revision and active DTBO on the user's phone before claiming that every M52 regional/revision variant uses Novatek.
+
+
+### Novatek isolated-core compile result and CI correction (2026-12-18)
+
+The first CI attempt that enabled the M52 NT36xxx Kconfig symbol completed the full kernel link and generated both the Linux 6.6 Image and M52 DTB. It also compiled `drivers/input/touchscreen/nt36xxx/nt36xxx.o`. The workflow then failed only because its final assertion expected the composite wrapper `nvt_36xxx.o`, which was not produced by this deliberately reduced one-source build.
+
+- Run #66: https://github.com/AmgadDean/NTR/actions/runs/50237259516
+- Commit tested: `3feccaf04a6641d25611ed3e8217197fe5b775b2`
+- Failure point: post-build object assertion for `nvt_36xxx.o`; the Image, DTB, and `nt36xxx.o` checks had passed.
+- Correction committed: `c06916a7a3582bc7678a40be98b1c6c5f9cdaafe`. CI now changes the staged candidate Makefile to build `nt36xxx.o` directly as the isolated target and asserts only that core object. The NTR tracked porting branch remains an overlay/CI harness; the external candidate source is not modified.
+
+This is still compile-only. It does not resolve the previously documented devm/free mismatch, GPIO/IRQ error handling, singleton state, pinctrl handling, trusted-touch integration, firmware-update behavior, or stock DTBO selection. The Novatek driver must not be considered ready for runtime enablement or flashing based on this compile result. A new CI run is required to validate the corrected target selection.
+
+
+### Target compatibility update (2026-12-18)
+
+The requested target is **Samsung One UI 8 / Android 16**. This supersedes the earlier One UI 9 / Android 17 target. The experimental branch name `upgrade/linux-6.6-android16-m52xq` already reflects Android 16. Linux 6.6 remains the kernel bring-up target; One UI 8 compatibility must be assessed against the M52 Android 16 vendor blobs, boot/vendor_boot layout, DTBO and Samsung-specific interfaces. A successful upstream/candidate compile alone is not proof of One UI 8 compatibility. Keep the known-good Linux 5.4 branches unchanged.
+
+
+## One UI 8 / Android 16 ROM integration contract (2026-12-18)
+
+The intended ROM integration target is the user's UN1CA **`sixteen`** branch, not the earlier Android 17 branch. The public UN1CA tree contains a dedicated `target/m52xq` configuration and the shared `platform/sm7325` integration.
+
+Verified from that tree:
+- `target/m52xq/config.sh` identifies Galaxy M52 5G / `m52xq`, SM7325, and currently declares a minimum Android 13 firmware bootloader requirement.
+- `platform/sm7325/patches/kernel/customize.sh` replaces the kernel in `boot.img`, replaces DTBO, replaces the DTB in `vendor_boot.img`, and replaces modules in the vendor ramdisk. It downloads four per-device release assets named `Image-m52xq`, `dtb-m52xq`, `dtbo-m52xq.img`, and `modules-m52xq.tar.gz` from `UN1CA/kernel_samsung_sm7325`.
+- The current Linux 6.6 NTR workflow produces only a compile-only Image and DTB artifact. It does **not** yet produce the exact four release assets or validate Samsung boot/vendor_boot repacking. Therefore it cannot yet be consumed by the UN1CA One UI 8 build as-is.
+- The Android 16 UN1CA M52 target still uses stock M52 vendor/firmware integration; kernel replacement alone does not port One UI 8 or update vendor blobs. Keep the stock Android 13 firmware requirement until a later compatible firmware base is independently proven.
+
+### Required next engineering gate
+
+Before publishing a kernel release for UN1CA:
+1. Reproduce the expected four artifact outputs from the pinned 6.6 source, including the actual M52 DTBO (not a guessed or empty overlay).
+2. Build and package all configured loadable modules; verify their vermagic, dependency metadata and module paths match the image/config.
+3. Validate the resulting Image, DTB, DTBO and module archive against the exact M52 boot/vendor_boot image format and UN1CA repack script.
+4. Compare exported kernel symbols and vendor module ABI requirements against the M52 stock vendor modules. Compile success does not establish kABI compatibility.
+5. Only after those gates, publish assets under the exact release names expected by UN1CA. Do not replace the existing known-good kernel release until a recovery-tested M52 build exists.
+
+This is an integration checklist, not a claim that One UI 8 is already boot-tested with Linux 6.6.
+
+
+### DTBO and module packaging findings
+
+- The pinned Linux 6.6 candidate's Qualcomm DTS Makefile lists `sm7325-samsung-m52xq.dtb` but contains no M52 DTBO target. The UN1CA integration script expects a separate `dtbo-m52xq.img` and writes it to the DTBO partition. Do not fabricate an empty DTBO or substitute the DTB; the correct M52 overlay set must be recovered from the matching stock/ROM device-tree source and validated against the M52 board revision.
+- The NTR bring-up workflow now additionally builds `modules`, runs `modules_install`, and stages UN1CA-compatible `Image-m52xq`, `dtb-m52xq`, and `modules-m52xq.tar.gz` assets. This is still a validation artifact; it is not a publishable release until the DTBO and boot/vendor_boot repack gates are met.
+
+
+### M52 stock DTBO source recovery and artifact inspection (2026-12-18)
+
+The stock M52 device-tree source repository contains the missing **regional/revision DTBO source set**. This advances the DTBO investigation, but does not yet produce a compatible Linux 6.6 DTBO binary.
+
+- Source: `AmgadDean/m52-ost`, branch `sep-15/stock`, directory `arch/arm64/boot/dts/samsung/m52/m52xq/`.
+- Its M52 Makefile declares 15 DTBO variants: EUR-open, CIS-Serbia, and SWA-INS, each for hardware revisions r00, r01, r02, r03 and r05.
+- The Makefile explicitly builds these as Qualcomm overlays against `../../../vendor/qcom/yupik.dtb` when `CONFIG_BUILD_ARM64_DT_OVERLAY=y`. This base-DTB relationship is essential: compiling an overlay against the unrelated candidate M52 Linux 6.6 DTB, or replacing the stock base DTB with the candidate's simplified DTB, is not validated and may break overlay fixups/targets.
+- Inspected r05 sources for all three regional families. They identify board ID `<0x22 0x5>`, hardware revision range 5 through 0x20, and select `qcom,i2c-touch-active = "novatek,NVT-ts"` with the Novatek node. The EUR-open r05 source therefore is not the only stock region variant with the Novatek selector; CIS-Serbia and SWA-INS r05 sources also show it.
+- The stock source directory provides DTS source, not a ready-to-use `dtbo-m52xq.img` release artifact. Its full Qualcomm overlay build environment, base Yupik DTB, Samsung-specific dtc/fixup conventions, and correct board/region selection still need to be reproduced and validated.
+
+**Packaging artifact inspection — run #71 (ID 50244529916):**
+- Downloaded artifact `m52xq-linux-6.6-compile-only` (artifact ID `17204742317`, 62,871,748 bytes). ZIP integrity and file listing succeeded.
+- It contains Image (37,943,808 bytes), M52 DTB (159,737 bytes), and `modules-m52xq.tar.gz` (31,002,096 bytes), plus final config and readiness/undefined-symbol reports.
+- The module archive contains 97 `.ko` files and generated `modules.dep`, `modules.alias`, `modules.order`, `modules.softdep`, and binary metadata. The archive is structured for UN1CA's extraction into `/lib/modules` (the customize script creates that directory and extracts the archive there).
+- This inspection confirms the archive is present and structurally populated; it does not prove module ABI compatibility with stock M52 vendor blobs, correct runtime loading order, or device operation. Several candidate modules are generic GKI/test modules, so the eventual release config should be reviewed to avoid shipping unnecessary test modules.
+- The UN1CA `customize.sh` explicitly replaces boot Image, vendor_boot DTB, DTBO partition image, and vendor ramdisk `/lib/modules`; therefore the missing DTBO and boot/vendor_boot repack validation remain hard blockers.
+
+**Next gate:** select the matching M52 region/board revision and obtain the matching Yupik base DTB and Samsung overlay build toolchain. Build the corresponding DTBO set in isolation, inspect the resulting DTBO table/metadata and compare it with a stock image from the same firmware family before integrating it into the Linux 6.6 artifact. Do not substitute an empty DTBO or the candidate kernel DTB, and do not publish the current compile-only artifact as a flashable release.
+
+
+### EGY firmware identity cross-check (2026-12-18)
+
+The user's *#1234# screenshot and Software information screenshot were compared with the published M52 EGY firmware package listing.
+
+User-reported installed values:
+- AP: `S901EXXSEGZH4`
+- CP: `M526BRXXU4CXB1`
+- CSC: `M526BROJM4CXB1`
+- Service provider string: `SAOMC_SM-M526BR_OJM_EGY_13_0003`
+- CSC sales code: `EGY/EGY,EGY/MID/EGY`
+- Android build display: `BP2A.250605.031.A3.S901EXXSEGZH4`
+- Reported model string in *#1234#: `SM-S901E/DS`
+
+The M52 firmware listing identifies the exact CP/CSC pair `M526BRXXU4CXB1` + `M526BROJM4CXB1` as the EGY/OJM package family whose AP is `M526BRXXU4CXD1` (Android 13, bootloader binary 4). The listing names the package components BL/AP/CP/CSC and lists EGY among the supported CSCs. This independently corroborates the M52 U4 EGY firmware lineage for the CP/CSC values.
+
+Important distinction: the installed AP is `S901EXXSEGZH4`, not `M526BRXXU4CXD1`. Its S901E identifier and the *#1234# model string indicate an S22-family AP identity in this One UI port. Do not describe `M526BRXXU4CXD1` as the currently installed AP, and do not infer that the phone is running an unmodified stock M52 AP. The CP/CSC pair identifies a matching M52 EGY firmware package family, but does not prove that the port's active DTBO partition is byte-identical to the stock M52 U4 DTBO.
+
+Reference firmware listing: https://samfw.com/firmware/SM-M526BR/EGY/M526BRXXU4CXD1
+Cross-check: https://samfirm.shop/build/M526BRXXU4CXD1
+
+**DTBO decision:** use the M52 EGY/OJM U4 package as the stock reference candidate for extracting and comparing the original M52 DTBO, but do not select EUR-open merely because the source tree contains it. The public source inventory currently lists EUR-open, CIS-Serbia and SWA-INS variants; it does not explicitly name EGY. The actual EGY DTBO binary (or its exact source mapping) must still be extracted/verified against the M52 firmware package and board revision before it can be used. No DTBO was built or changed by this audit.
