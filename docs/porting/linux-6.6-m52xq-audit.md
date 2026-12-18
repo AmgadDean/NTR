@@ -540,3 +540,25 @@ This is still compile-only. It does not resolve the previously documented devm/f
 ### Target compatibility update (2026-12-18)
 
 The requested target is **Samsung One UI 8 / Android 16**. This supersedes the earlier One UI 9 / Android 17 target. The experimental branch name `upgrade/linux-6.6-android16-m52xq` already reflects Android 16. Linux 6.6 remains the kernel bring-up target; One UI 8 compatibility must be assessed against the M52 Android 16 vendor blobs, boot/vendor_boot layout, DTBO and Samsung-specific interfaces. A successful upstream/candidate compile alone is not proof of One UI 8 compatibility. Keep the known-good Linux 5.4 branches unchanged.
+
+
+## One UI 8 / Android 16 ROM integration contract (2026-12-18)
+
+The intended ROM integration target is the user's UN1CA **`sixteen`** branch, not the earlier Android 17 branch. The public UN1CA tree contains a dedicated `target/m52xq` configuration and the shared `platform/sm7325` integration.
+
+Verified from that tree:
+- `target/m52xq/config.sh` identifies Galaxy M52 5G / `m52xq`, SM7325, and currently declares a minimum Android 13 firmware bootloader requirement.
+- `platform/sm7325/patches/kernel/customize.sh` replaces the kernel in `boot.img`, replaces DTBO, replaces the DTB in `vendor_boot.img`, and replaces modules in the vendor ramdisk. It downloads four per-device release assets named `Image-m52xq`, `dtb-m52xq`, `dtbo-m52xq.img`, and `modules-m52xq.tar.gz` from `UN1CA/kernel_samsung_sm7325`.
+- The current Linux 6.6 NTR workflow produces only a compile-only Image and DTB artifact. It does **not** yet produce the exact four release assets or validate Samsung boot/vendor_boot repacking. Therefore it cannot yet be consumed by the UN1CA One UI 8 build as-is.
+- The Android 16 UN1CA M52 target still uses stock M52 vendor/firmware integration; kernel replacement alone does not port One UI 8 or update vendor blobs. Keep the stock Android 13 firmware requirement until a later compatible firmware base is independently proven.
+
+### Required next engineering gate
+
+Before publishing a kernel release for UN1CA:
+1. Reproduce the expected four artifact outputs from the pinned 6.6 source, including the actual M52 DTBO (not a guessed or empty overlay).
+2. Build and package all configured loadable modules; verify their vermagic, dependency metadata and module paths match the image/config.
+3. Validate the resulting Image, DTB, DTBO and module archive against the exact M52 boot/vendor_boot image format and UN1CA repack script.
+4. Compare exported kernel symbols and vendor module ABI requirements against the M52 stock vendor modules. Compile success does not establish kABI compatibility.
+5. Only after those gates, publish assets under the exact release names expected by UN1CA. Do not replace the existing known-good kernel release until a recovery-tested M52 build exists.
+
+This is an integration checklist, not a claim that One UI 8 is already boot-tested with Linux 6.6.
