@@ -562,3 +562,9 @@ Before publishing a kernel release for UN1CA:
 5. Only after those gates, publish assets under the exact release names expected by UN1CA. Do not replace the existing known-good kernel release until a recovery-tested M52 build exists.
 
 This is an integration checklist, not a claim that One UI 8 is already boot-tested with Linux 6.6.
+
+
+### DTBO and module packaging findings
+
+- The pinned Linux 6.6 candidate's Qualcomm DTS Makefile lists `sm7325-samsung-m52xq.dtb` but contains no M52 DTBO target. The UN1CA integration script expects a separate `dtbo-m52xq.img` and writes it to the DTBO partition. Do not fabricate an empty DTBO or substitute the DTB; the correct M52 overlay set must be recovered from the matching stock/ROM device-tree source and validated against the M52 board revision.
+- The NTR bring-up workflow now additionally builds `modules`, runs `modules_install`, and stages UN1CA-compatible `Image-m52xq`, `dtb-m52xq`, and `modules-m52xq.tar.gz` assets. This is still a validation artifact; it is not a publishable release until the DTBO and boot/vendor_boot repack gates are met.
