@@ -340,3 +340,33 @@ Inspected exact M52 stock sources and the pinned Linux 6.6 candidate tree.
 2. Treat SEC parameter storage as a separate high-risk persistence port; audit the exact M52 stock partition layout and all callers before implementation.
 3. Keep AFC/QC, factory-mode writes, PDIC, VBUS notifications and MUIC hardware detection disabled until each provider is implemented and validated.
 4. No stock provider source was added to the candidate or NTR porting overlay in this step. No kernel configuration or runtime behavior changed.
+
+
+### Deeper M52 switch and SEC parameter source review (2026-12-18)
+
+This pass inspected the exact stock implementations rather than relying only on their headers.
+
+**SEC parameter storage findings**
+- Stock implementation: `AmgadDean/m52-ost`, branch `sep-15/stock`, `drivers/samsung/sec_param.c`; persistent structure/API: `include/linux/samsung/sec_param.h`.
+- The stock provider opens the fixed path `/dev/block/bootdevice/by-name/param`. It computes the main structure offset as `SEC_PARAM_FILE_SIZE - 0x100000`, where `SEC_PARAM_FILE_SIZE` is `CONFIG_SEC_PARAM_SIZE`. The header comments that the configured partition size varies by platform; this source inspection does **not** establish the actual M52 partition size, block-device mapping, or that the candidate 6.6 boot environment will expose the same by-name path.
+- Stock parses a `sec_param_file_size=` command-line argument into `param_file_size`, but the inspected implementation does not use that variable to select or validate the offset. Do not treat the presence of this argument as proof of a correct partition size.
+- The worker uses legacy `set_fs(KERNEL_DS)` and `vfs_read/vfs_write` with a kernel buffer cast to `__user`. Linux 6.6 has no compatible `set_fs` model; the provider needs a deliberate modern kernel read/write design, not a mechanical API rename.
+- More seriously, the stock worker does not check the return value of `vfs_read()` or `vfs_write()`; after either call it marks the operation successful. A 6.6 port must check negative errors and short I/O, validate bounds and preserve the existing on-disk format. Blindly preserving this success reporting could make callers believe persistent settings were saved when they were not.
+- The provider serializes operations with a mutex and work/completion pair, reloads the whole `struct sec_param_data` before field updates, and writes the structure back at the fixed offset. The structure contains config-conditional fields and reserved padding. Its exact size/layout therefore depends on the matching stock configuration. Keep field order, conditional layout, offsets, and reserved bytes unchanged; compare generated sizes/offsets against the stock M52 build before any write-capable port.
+- The source has extra separately addressed SEC QUEST regions. These are also offset-sensitive and must not be enabled unless their partition boundaries and exact structures are independently confirmed.
+- No reliable M52 fstab/partition-table evidence was established in this pass, and no runtime read-only probe of the device's actual `param` partition was performed. The exact partition size, by-name symlink creation, access permissions, and vendor_boot/init mount timing remain open questions.
+- **Decision:** do not import or enable `CONFIG_SEC_PARAM` in the 6.6 port. Keep AFC-disable persistence, factory writes, and all other SEC parameter consumers disabled until the partition mapping and ABI are proven and a checked, read-only-first Linux 6.6 implementation is reviewed.
+
+**Android switch class source findings**
+- Stock `drivers/switch/switch_class.c` creates a `switch` class and per-device `name`/`state` attributes, and emits `KOBJ_CHANGE` uevents with `SWITCH_NAME` and `SWITCH_STATE` when the state changes. This confirms that it is an observable userspace ABI, not merely a C helper library.
+- The stock implementation uses the pre-6.6 `class_create(THIS_MODULE, "switch")` form. A Linux 6.6 port must use the current class API and review error handling and device lifetime. The stock unregister path also calls `dev_set_drvdata()` after `device_destroy()`; do not copy that ordering without reviewing the device lifetime and correcting teardown safely.
+- A faithful port must preserve expected sysfs names, state formatting, uevent environment variables, and update semantics if the M52 One UI userspace consumes them. Simply deleting the MUIC include or substituting a no-op switch provider would compile away functionality.
+- **Decision:** no switch source was copied. Before porting, inventory stock MUIC and other drivers' registered switch names/states and find matching userspace consumers in the target M52 firmware. Then port the complete class with Linux 6.6 lifetime/API fixes and test sysfs plus uevents.
+
+**Next safe work unit**
+1. Identify the M52 stock `param` partition size and exact partition map from the matching firmware/device configuration (not a generic SM7325 layout).
+2. Compare the stock M52 `CONFIG_SEC_PARAM_SIZE`, config-dependent structure size/offsets, and all `sec_get_param()` / `sec_set_param()` call sites against the target configuration.
+3. Inventory switch device names/states and firmware userspace consumers before deciding the Android switch ABI is mandatory.
+4. Keep the SEC parameter provider, switch class, SM5714 MUIC, AFC/QC and factory persistence out of the candidate build until those checks pass.
+
+No source code, Kconfig, Makefile, or device configuration was changed. This is documentation-only progress; no new build was run and no flashable or bootable artifact was produced.
