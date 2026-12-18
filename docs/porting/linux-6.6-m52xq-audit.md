@@ -588,3 +588,26 @@ The stock M52 device-tree source repository contains the missing **regional/revi
 - The UN1CA `customize.sh` explicitly replaces boot Image, vendor_boot DTB, DTBO partition image, and vendor ramdisk `/lib/modules`; therefore the missing DTBO and boot/vendor_boot repack validation remain hard blockers.
 
 **Next gate:** select the matching M52 region/board revision and obtain the matching Yupik base DTB and Samsung overlay build toolchain. Build the corresponding DTBO set in isolation, inspect the resulting DTBO table/metadata and compare it with a stock image from the same firmware family before integrating it into the Linux 6.6 artifact. Do not substitute an empty DTBO or the candidate kernel DTB, and do not publish the current compile-only artifact as a flashable release.
+
+
+### EGY firmware identity cross-check (2026-12-18)
+
+The user's *#1234# screenshot and Software information screenshot were compared with the published M52 EGY firmware package listing.
+
+User-reported installed values:
+- AP: `S901EXXSEGZH4`
+- CP: `M526BRXXU4CXB1`
+- CSC: `M526BROJM4CXB1`
+- Service provider string: `SAOMC_SM-M526BR_OJM_EGY_13_0003`
+- CSC sales code: `EGY/EGY,EGY/MID/EGY`
+- Android build display: `BP2A.250605.031.A3.S901EXXSEGZH4`
+- Reported model string in *#1234#: `SM-S901E/DS`
+
+The M52 firmware listing identifies the exact CP/CSC pair `M526BRXXU4CXB1` + `M526BROJM4CXB1` as the EGY/OJM package family whose AP is `M526BRXXU4CXD1` (Android 13, bootloader binary 4). The listing names the package components BL/AP/CP/CSC and lists EGY among the supported CSCs. This independently corroborates the M52 U4 EGY firmware lineage for the CP/CSC values.
+
+Important distinction: the installed AP is `S901EXXSEGZH4`, not `M526BRXXU4CXD1`. Its S901E identifier and the *#1234# model string indicate an S22-family AP identity in this One UI port. Do not describe `M526BRXXU4CXD1` as the currently installed AP, and do not infer that the phone is running an unmodified stock M52 AP. The CP/CSC pair identifies a matching M52 EGY firmware package family, but does not prove that the port's active DTBO partition is byte-identical to the stock M52 U4 DTBO.
+
+Reference firmware listing: https://samfw.com/firmware/SM-M526BR/EGY/M526BRXXU4CXD1
+Cross-check: https://samfirm.shop/build/M526BRXXU4CXD1
+
+**DTBO decision:** use the M52 EGY/OJM U4 package as the stock reference candidate for extracting and comparing the original M52 DTBO, but do not select EUR-open merely because the source tree contains it. The public source inventory currently lists EUR-open, CIS-Serbia and SWA-INS variants; it does not explicitly name EGY. The actual EGY DTBO binary (or its exact source mapping) must still be extracted/verified against the M52 firmware package and board revision before it can be used. No DTBO was built or changed by this audit.
