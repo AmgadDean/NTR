@@ -383,3 +383,18 @@ The stock M52 EUR-open and SWA-INS defconfigs were located under `arch/arm64/con
 - The stock `SEC_PARAM_SIZE` Kconfig default is also 10 MiB, but retain the explicit M52 defconfig value as the reference. Do not infer partition geometry from the Kconfig value alone; still verify the exact M52 firmware partition map and `/dev/block/bootdevice/by-name/param` symlink before any I/O.
 
 **Updated port decision:** SEC parameter storage is a real stock M52 feature with a known configured 10 MiB parameter block and a 9 MiB structure offset, but remains unported and unsafe to enable until the actual partition mapping and ABI checks are complete. The Android switch class is explicitly enabled in stock M52 defconfigs and should be treated as a required compatibility feature unless target One UI userspace testing proves otherwise. No config was enabled in the Linux 6.6 branch.
+
+
+### Partition-map and AFC persistence caller check (2026-12-18)
+
+The stock M52 device-tree and direct MUIC caller were checked for evidence that would justify enabling SEC parameter writes:
+
+- The M52 EUR-open revision 5 DTS contains a `sec_debug_partition` node, but no declaration of the Samsung `param` block and no evidence establishing the block's physical start/size or the runtime `/dev/block/bootdevice/by-name/param` symlink. The debug partition is a separate facility and must not be mistaken for the SEC parameter partition.
+- The stock M52 defconfig explicitly sets the SEC parameter size to 10 MiB, and the provider calculates the main structure offset as 9 MiB. This confirms the software's expected layout, not the actual partition geometry or block mapping.
+- The stock SM5714 MUIC caller `sm5714_muic_set_afc_disable()` writes `param_index_afc_disable` through `sec_set_param()` only when `CONFIG_SEC_PARAM` is enabled. It also sends the value to the Samsung battery power-supply property `POWER_SUPPLY_EXT_PROP_HV_DISABLE`. A missing or fake SEC parameter provider is therefore not a safe substitute: the in-memory AFC flag and battery HV-disable state could change while persistence silently fails.
+- The stock provider's command-line `sec_param_file_size=` parser stores a value but the inspected implementation still computes its offset from the compile-time `CONFIG_SEC_PARAM_SIZE`. The parsed runtime value is not used to validate the file, offset, or I/O range.
+- The kernel source repository does not include the matching Android fstab/init configuration or a complete M52 UFS GPT/partition map. Without those matching firmware/device artifacts, the path and geometry cannot be independently verified from this source tree.
+
+**Decision:** keep `CONFIG_SEC_PARAM` disabled and do not port or call the provider. Before a write-capable implementation, obtain the matching M52 firmware's partition map and fstab/ueventd configuration, confirm the actual `param` partition size and symlink, and compare the persistent structure size/field offsets under the exact M52 build configuration. A read-only diagnostic should precede any write test; no AFC-disable or factory parameter writes should be used as the first validation.
+
+No driver, Kconfig, Makefile, device-tree, or kernel config was changed. This pass is source-level only; no partition was read or written and no build was run.
