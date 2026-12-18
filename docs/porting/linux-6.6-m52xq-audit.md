@@ -442,3 +442,18 @@ A direct inspection of candidate commit `b678a42d44e2d575b7fab550ba3d8bd04092c61
 **Decision:** the candidate SEC-class provider is suitable as the basis for the MUIC SEC-device path; no replacement SEC-class port is needed. The missing Android switch provider and common MUIC core remain explicit integration blockers. Next implementation boundary is a controlled port of the switch provider/header and stock M52 common MUIC core, with compatibility fixes and dependency review before enabling SM5714 MUIC. Do not enable AFC, PDIC, Type-C, VBUS, or SEC-param write paths as part of this step.
 
 No source, Kconfig, Makefile, device-tree, or kernel config was changed in this pass. This is source-tree inspection only; no build or device test was run.
+
+
+### Android switch-class first-stage Linux 6.6 port (2026-12-18)
+
+A tracked first-stage port has now been added under `porting/linux-6.6/switch/`:
+
+- `switch.h` defines the Android switch device interface and retains the legacy device fields and optional name/state formatting callbacks. It adds a per-device mutex for state synchronization.
+- `switch_class.c` creates the `switch` class with the Linux 6.6 `class_create("switch")` API; provides `name` and `state` read-only attributes; emits `KOBJ_CHANGE` with `SWITCH_NAME` and `SWITCH_STATE`; and exports register, unregister, get-state and set-state functions.
+- Registration failure paths remove any successfully-created sysfs attribute and destroy the device. Unregister removes attributes and destroys the device before clearing the stored pointer; it no longer dereferences the destroyed device.
+- Kconfig and Makefile fragments add a dedicated `CONFIG_SWITCH` built-in provider.
+- The isolated CI overlay now stages this provider/header into the pinned Linux 6.6 candidate, enables `CONFIG_SWITCH=y`, and no longer strips the stock M52 common MUIC core's `linux/switch.h` include. The compile step asserts `drivers/switch/switch_class.o` in addition to the existing MUIC objects.
+
+**Validation status:** workflow run #54 was queued after commit `7a2e5c8b496bd9efea8c883bfe6970933770aeeb` (run ID `50217957009`). Until that run completes, this is an unvalidated source port. Even if it compiles, it proves only the class provider and common MUIC core compile against the staged Linux 6.6 candidate; it does not validate Android userspace uevents/sysfs, dock/UART accessory behavior, or SM5714 MUIC hardware. The candidate repository itself has not been modified; these files are tracked in NTR and overlaid in CI.
+
+**Known follow-up review before runtime use:** verify all external switch-class callers and exact userspace state expectations; review callback/unregister concurrency and the case where registering `uart3` fails after `dock` registration; then integrate the common MUIC core only after its wider dependency set is mapped. Do not enable factory-only switch devices, AFC, PDIC, Type-C, VBUS, or SEC-param write paths in this step.
