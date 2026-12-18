@@ -77,7 +77,9 @@ jobs:
             -e 's/^#define NVT_TOUCH_MP 1/#define NVT_TOUCH_MP 0/' \
             -e 's/^#define BOOT_UPDATE_FIRMWARE 1/#define BOOT_UPDATE_FIRMWARE 0/' \
             drivers/input/touchscreen/nt36xxx/nt36xxx.h
-          sed -i 's/^nvt_36xxx-y := .*/nvt_36xxx-y := nt36xxx.o/' \
+          # Build the audited M52 NT36xxx core as a standalone object; defer the composite
+          # wrapper and its firmware-update/MP/procfs companions for a later integration stage.
+          sed -i 's/^obj-$(CONFIG_TOUCHSCREEN_NT36XXX) += nvt_36xxx.o/obj-$(CONFIG_TOUCHSCREEN_NT36XXX) += nt36xxx.o/' \
             drivers/input/touchscreen/nt36xxx/Makefile
       - name: Prepare enforcing M52 configuration
         working-directory: kernel
@@ -191,7 +193,6 @@ jobs:
             drivers/input/sec_input/stm/stm_core.o \
             drivers/input/sec_input/synaptics/synaptics_core.o \
             drivers/input/touchscreen/nt36xxx/nt36xxx.o \
-            drivers/input/touchscreen/nt36xxx/nvt_36xxx.o \
             drivers/mfd/sm/sm5714/sm5714_core.o \
             drivers/mfd/sm/sm5714/sm5714-irq.o \
             drivers/battery/charger/sm5714_charger/sm5714_charger.o \
