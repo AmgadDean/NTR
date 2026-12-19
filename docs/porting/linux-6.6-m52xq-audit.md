@@ -769,3 +769,28 @@ The 16 names found are `apps_rsc`, `camcc`, `dispcc`, `gcc`, `intc`, `mdss_mdp`,
 This is now a binary-level symbol-table comparison, not just a source-level guess. It does not rule out a future port: the next engineering choice is either to port/recreate the missing Samsung Yupik base symbol and node contract in the Linux 6.6 tree, or to build a separate native M52 DTB/boot integration that does not reuse the stock overlay. A valid native-DTB path still requires boot/vendor_boot/DTBO packaging and device validation.
 
 No kernel source, DTS, build rule, workflow, or DTBO was changed. No overlay was compiled/applied and no DTBO was generated or flashed. The current Linux 6.6 artifact remains compile-only and not approved for flashing.
+
+
+### Stock Yupik DTSI vs Linux 6.6 candidate source comparison (2026-12-19)
+
+Inspected the actual stock base source and the pinned candidate's M52 DTS include chain.
+
+**Stock source**
+- Stock `arch/arm64/boot/dts/vendor/qcom/yupik.dts` includes `yupik.dtsi`.
+- Stock `yupik.dtsi` defines a large Qualcomm Yupik base tree, including the root compatible/MSM IDs, memory and reserved-memory layout, aliases, CPU topology, firmware nodes and the SoC device hierarchy.
+- The stock M52 regional overlays are built against this base, as recorded above.
+
+**Linux 6.6 candidate**
+- `arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts` includes `sm7325-samsung-common.dtsi`.
+- The common DTSI includes `sm7325.dtsi` and PMK8350/PM7325/PM8350-family PMIC DTSIs.
+- `sm7325.dtsi` includes `sc7280.dtsi`; the candidate therefore obtains much of its SoC topology from the SC7280 DTS hierarchy and adds SM7325-specific nodes.
+- The candidate builds a normal `sm7325-samsung-m52xq.dtb`; the inspected QCOM Makefile does not define the stock Samsung `yupik.dtb` or the M52 regional overlay build targets.
+- The candidate's `sm7325.dtsi` contains an explicit Samsung ABL constraint: its `mem-offline` node and mailbox must not be deleted or moved because ABL parses them and uses the mailbox to negotiate RAM partitions. Preserve this invariant in any future DT restructuring.
+
+**Port decision**
+The candidate is Yupik/SM7325-targeted and has M52-specific peripherals, but its base-DTS construction is not the stock `yupik.dtsi` hierarchy. The measured 131 missing R05 overlay symbols confirm that this is not merely a naming difference. Replacing `sm7325.dtsi` with stock `yupik.dtsi`, or grafting the whole stock base into the current tree, is not a safe mechanical port: both define substantial SoC/root topology and may duplicate/conflict with the existing SC7280-derived tree. No complete conflict-resolution or bootloader contract audit has been done.
+
+**Current engineering direction**
+Do not try to satisfy the stock overlay by inventing placeholder labels. The next step is a targeted source-contract inventory: map the missing overlay symbols to their stock node definitions, then determine which definitions are genuine SoC hardware nodes, which are Samsung board/firmware integration, and which are overlay-only labels. In parallel, preserve the candidate's ABL-sensitive `mem-offline` node and evaluate a native, single-DTB M52 integration as the fallback. The native path must still be checked against bootloader selection, reserved memory, DTBO partition behavior and the One UI vendor stack.
+
+No DTS, kernel source, build rule, workflow or DTBO was changed in this audit. No DTBO was generated/applied/flashed. The Linux 6.6 artifact remains compile-only and is not approved for flashing.
