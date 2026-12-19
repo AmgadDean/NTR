@@ -748,3 +748,24 @@ A source-level spot check covered the candidate's M52 board DTS, Samsung common 
 This is a **source-level spot check, not a complete built-DTB symbol-table comparison**: other included files or generated symbols may affect the final export set. It is nevertheless enough to reject any assumption that the candidate automatically satisfies the stock overlay's full 147-symbol contract. The definitive check must use `__symbols__` from an actually built candidate DTB and compare it with the overlay's complete fixup keys, then run `fdtoverlay` against that exact DTB. No binary DTB comparison or overlay-apply test has been performed.
 
 No source DTS, build rule, workflow, or DTBO was changed. No DTBO was generated or flashed; the Linux 6.6 artifact remains compile-only and not approved for flashing.
+
+
+### Built Linux 6.6 DTB vs stock R05 overlay symbol comparison (2026-12-19)
+
+Downloaded the existing compile-only Actions artifact `m52xq-linux-6.6-compile-only` (artifact ID `17204742317`) and parsed the actual built `release-assets/dtb-m52xq` FDT structure and its exported `/__symbols__` node.
+
+**Measured result**
+- Candidate DTB size: 159,737 bytes.
+- Candidate DTB SHA-256: `89922ed9db1767310ed61eca49fee2719ea7540a39e4bacad07c55bf36d25764`.
+- Candidate DTB exports 627 symbols.
+- Stock M52 R05 overlay external `__fixups__` contains 147 unique required symbol keys.
+- Only **16 of 147** required names are present in the candidate DTB symbol table.
+- **131 of 147 are missing**, including `yupik_snd`, `lpi_tlmm`, `mdss_dsi0`, `mdss_dsi_phy0`, `ufshc_mem`, `ufsphy_mem`, `pm7325_s1`, `qupv3_0`, `pm8350c_l12`, `sdc1_on`, and the required audio/NFC/thermistor/pinctrl symbols.
+
+The 16 names found are `apps_rsc`, `camcc`, `dispcc`, `gcc`, `intc`, `mdss_mdp`, `pcie1`, `pdc`, `sdhc_1`, `sdhc_2`, `soc`, `spmi_bus`, `thermal_zones`, `tlmm`, `ts_int_suspend`, and `ts_reset_suspend`.
+
+**Decision: stock R05 overlay is incompatible with the current candidate DTB.** The external fixup symbols cannot all be resolved against this built DTB; a normal overlay-apply operation would fail before any hardware validation. Do not attempt to package this stock R05 overlay against the current candidate DTB, and do not flash it.
+
+This is now a binary-level symbol-table comparison, not just a source-level guess. It does not rule out a future port: the next engineering choice is either to port/recreate the missing Samsung Yupik base symbol and node contract in the Linux 6.6 tree, or to build a separate native M52 DTB/boot integration that does not reuse the stock overlay. A valid native-DTB path still requires boot/vendor_boot/DTBO packaging and device validation.
+
+No kernel source, DTS, build rule, workflow, or DTBO was changed. No overlay was compiled/applied and no DTBO was generated or flashed. The current Linux 6.6 artifact remains compile-only and not approved for flashing.
