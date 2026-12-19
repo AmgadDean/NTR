@@ -660,3 +660,14 @@ Trailer fields include:
 This strengthens the firmware-build association: the uploaded image carries the M52 U4 build identifier `M526BRXXU4CXD1`, which is the AP build listed for the M52 EGY/OJM firmware package discussed above. However, the trailer's product/build target string is explicitly `SM-M526BR_EUR_XX_QKEY0`, not EGY/OJM. That may reflect a shared/common software build target used inside a multi-CSC package, but the binary alone does not establish that interpretation. Do not call this an EGY-labelled DTBO or use the EUR-open DTS source as an exact match until its overlay contents are compared with the source variants and the package provenance is verified.
 
 The previous section's wording “the image contains the printable string” refers to this Samsung trailer; the string is not embedded in any DT table entry/FDT blob. The five FDT overlays remain identified as M52XQ board IDs R05, R02, R01, R03 and R00, with the Novatek selector in all five.
+
+
+### User handset hardware revision confirmed (2026-12-19)
+
+The user supplied root-shell property output from the target handset:
+- `[ril.modem.board]: [SM7325]`
+- `[ro.board.platform]: [lahaina]`
+- `[ro.boot.revision]: [5]`
+- `[ro.revision]: [5]`
+
+This confirms hardware revision **R05** for the uploaded M52XQ DTBO table. The corresponding table entry is board ID `<0x22 0x5>` (R05), entry index 0 in the inspected image. The table's R05 overlay selects `novatek,NVT-ts` at I²C address `0x62`, with IRQ GPIO 81 and reset GPIO 105. This identifies the matching board-revision entry in the supplied image; it does not independently prove the image is the active DTBO currently flashed on the handset or establish EGY-to-EUR source mapping.
