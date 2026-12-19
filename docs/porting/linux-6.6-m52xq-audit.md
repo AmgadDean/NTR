@@ -794,3 +794,23 @@ The candidate is Yupik/SM7325-targeted and has M52-specific peripherals, but its
 Do not try to satisfy the stock overlay by inventing placeholder labels. The next step is a targeted source-contract inventory: map the missing overlay symbols to their stock node definitions, then determine which definitions are genuine SoC hardware nodes, which are Samsung board/firmware integration, and which are overlay-only labels. In parallel, preserve the candidate's ABL-sensitive `mem-offline` node and evaluate a native, single-DTB M52 integration as the fallback. The native path must still be checked against bootloader selection, reserved memory, DTBO partition behavior and the One UI vendor stack.
 
 No DTS, kernel source, build rule, workflow or DTBO was changed in this audit. No DTBO was generated/applied/flashed. The Linux 6.6 artifact remains compile-only and is not approved for flashing.
+
+### Stock Yupik overlay dependency mapping (R05)
+
+A source-level follow-up traced representative missing R05 overlay fixups to their real Samsung Qualcomm base-DT definitions. These are functional SoC/peripheral nodes and pinctrl/regulator providers, not spare labels that can safely be declared as empty placeholders:
+
+| Required overlay label | Stock definition source | Meaning |
+|---|---|---|
+| `yupik_snd`, `lpi_tlmm` | `yupik-audio.dtsi` | Yupik sound card and low-power audio pin controller |
+| `sdc1_on`, `ts_int_suspend`, `ts_reset_suspend` | `yupik-pinctrl.dtsi` | Storage and touchscreen pinctrl states |
+| `mdss_dsi0`, `mdss_dsi_phy0` | `display/yupik-sde.dtsi` | DSI host and DSI PHY configuration |
+| `pm7325_s1`, `pm8350c_l12` | `yupik-regulators.dtsi` | PMIC regulator providers |
+| `qupv3_0` | `yupik-qupv3.dtsi` | GENI/QUP serial-engine controller |
+
+The stock `yupik.dtsi` itself is 5,528 lines / 144,062 bytes and pulls in additional Yupik-specific pinctrl, PMIC, display, PCIe, USB, QUPv3, audio, camera, GPU, thermal, SMMU and related platform files. Its top-level DTS is only a wrapper around this platform description. This is a broad Samsung Qualcomm SoC base, not a small M52 board overlay include.
+
+The measured candidate DTB exports only 16 of the stock R05 overlay's 147 required symbols (131 absent). The mapping above demonstrates why adding dummy labels would be dangerous: overlay fragments modify or reference actual controller, regulator and pinctrl objects with hardware-specific properties and phandle relationships. A label-only shim could make fixup resolution appear to succeed while leaving invalid hardware configuration.
+
+**Engineering decision:** do not attempt to make the existing Linux 6.6 candidate DTB accept the stock Samsung R05 overlay by adding aliases or empty nodes. Treat the stock overlay as incompatible with the current base. The next viable path is a native M52 device tree for the Linux 6.6 SoC hierarchy, carrying across only the verified M52 board-level device configuration and translating each required resource to the actual candidate providers. Any imported Yupik node must be reconciled against the candidate binding, address map, clocks, interrupts, regulators and pinctrl implementation before use. A full Yupik-base port remains a separate, high-risk alternative and is not justified by the current evidence.
+
+No DTS, DTBO, kernel source, build workflow or flash package was changed in this audit. No new DTBO was generated.
