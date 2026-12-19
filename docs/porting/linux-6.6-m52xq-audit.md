@@ -611,3 +611,34 @@ Reference firmware listing: https://samfw.com/firmware/SM-M526BR/EGY/M526BRXXU4C
 Cross-check: https://samfirm.shop/build/M526BRXXU4CXD1
 
 **DTBO decision:** use the M52 EGY/OJM U4 package as the stock reference candidate for extracting and comparing the original M52 DTBO, but do not select EUR-open merely because the source tree contains it. The public source inventory currently lists EUR-open, CIS-Serbia and SWA-INS variants; it does not explicitly name EGY. The actual EGY DTBO binary (or its exact source mapping) must still be extracted/verified against the M52 firmware package and board revision before it can be used. No DTBO was built or changed by this audit.
+
+
+### User-supplied EGY firmware DTBO binary inspection (2026-12-19)
+
+Inspected the user-uploaded `dtbo.img` directly.
+
+**Container validation**
+- File size: 25,165,824 bytes (24 MiB).
+- SHA-256: `a32e5e7bd88be862d007f2d443a3d1a158454f9567314f171b3dd52ad04b7c91`.
+- Android DT table magic is valid (`0xd7b7ab1e`); header size 32 bytes, entry size 32 bytes, five entries, 4096-byte page size.
+- All five payloads have valid flattened-device-tree magic (`0xd00dfeed`) and parse as device-tree overlay blobs.
+
+**Embedded M52 board/revision metadata**
+The five DT table payloads identify the M52XQ project and these embedded board IDs:
+- Entry 0: board ID `<0x22 0x5>` (R05).
+- Entry 1: board ID `<0x22 0x2>` (R02).
+- Entry 2: board ID `<0x22 0x1>` (R01).
+- Entry 3: board ID `<0x22 0x3>` (R03).
+- Entry 4: board ID `<0x22 0x0>` (R00; board-id property is the all-zero/default form).
+
+Each overlay reports Qualcomm MSM ID `0x1db 0x10000 0x203 0x10000` and model `Samsung M52XQ PROJECT`. The table therefore contains M52XQ overlays for five board revisions, not a single generic S22 overlay.
+
+**Touchscreen selector and hardware resources**
+- All five overlays set `qcom,i2c-touch-active = "novatek,NVT-ts"`.
+- Each creates `novatek@62` with compatible `novatek,NVT-ts`, I²C address `0x62`, interrupt GPIO specifier `<0xffffffff 0x51 0x2008>`, and reset GPIO specifier `<0xffffffff 0x69 0x0>` (GPIOs 81 and 105 respectively).
+- Entries R05/R02/R01/R03 also contain a Synaptics node at I²C `0x4b`; R00 contains an STM node at I²C `0x49`. The active selector nevertheless points to Novatek in all five entries. Do not treat the alternative nodes as simultaneously active controllers.
+- The image contains the printable string `SM-M526BR_EUR_XX_QKEY0`, but no `EGY` marker. This string is evidence of an EUR-labelled build identifier inside the blob; it is not sufficient by itself to prove the image is the EGY-specific stock DTBO or to map EGY to EUR-open source.
+- The binary does not identify which board revision is present in the user's handset; the bootloader/board-ID selection determines which matching entry is used.
+
+**Decision**
+This is a structurally valid M52XQ DTBO table with M52 board/revision metadata and the expected Novatek selector. It materially advances the M52 overlay audit and confirms that the Novatek NT36xxx driver is the active touchscreen path in every embedded revision entry. However, the region cannot yet be certified as EGY from this binary alone. Compare its per-entry overlay content and metadata against the EUR-open, CIS-Serbia and SWA-INS stock source variants and obtain the phone's actual board revision/active DTBO provenance before declaring the EGY-to-source mapping. Do not rebuild or flash this image as the Linux 6.6 DTBO until the matching Yupik base DTB and overlay fixup/toolchain compatibility are verified.
