@@ -737,3 +737,14 @@ A Linux 6.6 DTB that merely has the same SoC compatible string or some similarly
 Before attempting to compile or package this stock R05 overlay for Linux 6.6, extract the complete external-fixup symbol list, compare it with symbols exported by a built candidate DTB and a stock Yupik DTB, then run a real overlay-apply validation against the intended base. A compile-only DTBO is not sufficient. If required symbols or node semantics are absent, the stock overlay must not be reused unchanged.
 
 No kernel source, DTS, build rule, workflow, or DTBO was changed in this audit. No DTBO was generated or flashed; the Linux 6.6 artifact remains compile-only and not approved for flashing.
+
+
+### Candidate DT symbol-set spot check (2026-12-19)
+
+Extracted the external-fixup keys from the stock R05 overlay's `__fixups__` node: **147 distinct base-tree symbols** are referenced. Examples include `tlmm`, `intc`, `apps_rsc`, `lpi_tlmm`, `yupik_snd`, `pm7325_s1`, `mdss_dsi0`, `ufshc_mem`, `ts_active`, `pm8350c_l12`, and `qupv3_0`. These are base-tree symbol dependencies; the overlay's own phandles are separately handled by `__local_fixups__`.
+
+A source-level spot check covered the candidate's M52 board DTS, Samsung common DTSI, SM7325 DTSI, SC7280 DTSI, and PMK8350/PM7325/PM8350/PM8350B/PM8350C DTSIs. In that inspected source set, common symbols such as `tlmm`, `intc`, `apps_rsc`, `camcc`, `dispcc`, `gcc`, and `pdc` are present, but several stock overlay dependencies—including `lpi_tlmm`, `yupik_snd`, `pm7325_s1`, `mdss_dsi0`, `ufshc_mem`, `ts_active`, `pm8350c_l12`, and `qupv3_0`—were not found in those inspected files.
+
+This is a **source-level spot check, not a complete built-DTB symbol-table comparison**: other included files or generated symbols may affect the final export set. It is nevertheless enough to reject any assumption that the candidate automatically satisfies the stock overlay's full 147-symbol contract. The definitive check must use `__symbols__` from an actually built candidate DTB and compare it with the overlay's complete fixup keys, then run `fdtoverlay` against that exact DTB. No binary DTB comparison or overlay-apply test has been performed.
+
+No source DTS, build rule, workflow, or DTBO was changed. No DTBO was generated or flashed; the Linux 6.6 artifact remains compile-only and not approved for flashing.
