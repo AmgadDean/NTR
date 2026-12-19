@@ -40,7 +40,7 @@ on:
         default: "https://github.com/Baka-SU/BakaSU.git"
 
       ksu_branch:
-        description: "BakaSU ref (use custom for the pinned Linux 5.4-compatible revision)"
+        description: "BakaSU ref (custom defaults to the latest tested upstream commit)"
         required: false
         type: choice
         default: "custom"
@@ -52,7 +52,7 @@ on:
       ksu_branch_custom:
         description: "BakaSU branch, tag, or commit"
         required: false
-        default: "0f330d02033016587a54b6245efffd66548ba5ef"
+        default: "5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac"
 
       hook_type:
         description: "KernelSU hook type"
@@ -109,7 +109,7 @@ env:
   SUSFS_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.SuSFS }}
   NOMOUNT_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.nomount }}
   KSU_REPO: ${{ github.event_name == 'push' && 'https://github.com/Baka-SU/BakaSU.git' || github.event.inputs.ksu_repo }}
-  KSU_BRANCH: ${{ github.event_name == 'push' && '0f330d02033016587a54b6245efffd66548ba5ef' || (github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch) }}
+  KSU_BRANCH: ${{ github.event_name == 'push' && '5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac' || (github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch) }}
   HOOK_TYPE: ${{ github.event_name == 'push' && 'inline' || github.event.inputs.hook_type }}
   LTO_MODE: ${{ github.event_name == 'push' && 'default' || github.event.inputs.lto }}
 
