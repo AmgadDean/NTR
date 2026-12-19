@@ -642,3 +642,21 @@ Each overlay reports Qualcomm MSM ID `0x1db 0x10000 0x203 0x10000` and model `Sa
 
 **Decision**
 This is a structurally valid M52XQ DTBO table with M52 board/revision metadata and the expected Novatek selector. It materially advances the M52 overlay audit and confirms that the Novatek NT36xxx driver is the active touchscreen path in every embedded revision entry. However, the region cannot yet be certified as EGY from this binary alone. Compare its per-entry overlay content and metadata against the EUR-open, CIS-Serbia and SWA-INS stock source variants and obtain the phone's actual board revision/active DTBO provenance before declaring the EGY-to-source mapping. Do not rebuild or flash this image as the Linux 6.6 DTBO until the matching Yupik base DTB and overlay fixup/toolchain compatibility are verified.
+
+
+### DTBO Samsung trailer metadata clarification (2026-12-19)
+
+A byte-level follow-up located the printable build strings **outside** the Android DT table's declared `total_size` (the table payload ends at byte offset 1,649,264). They are in the Samsung trailer appended to the image, not inside any of the five FDT overlay payloads.
+
+Trailer fields include:
+- `SignerVer02`
+- `79338380R`
+- `M526BRXXU4CXD1`
+- build timestamp `20240412115633`
+- `SM-M526BR_EUR_XX_QKEY0`
+- `SRPUF17B004` (appears twice)
+- partition label `dtbo.img`
+
+This strengthens the firmware-build association: the uploaded image carries the M52 U4 build identifier `M526BRXXU4CXD1`, which is the AP build listed for the M52 EGY/OJM firmware package discussed above. However, the trailer's product/build target string is explicitly `SM-M526BR_EUR_XX_QKEY0`, not EGY/OJM. That may reflect a shared/common software build target used inside a multi-CSC package, but the binary alone does not establish that interpretation. Do not call this an EGY-labelled DTBO or use the EUR-open DTS source as an exact match until its overlay contents are compared with the source variants and the package provenance is verified.
+
+The previous section's wording “the image contains the printable string” refers to this Samsung trailer; the string is not embedded in any DT table entry/FDT blob. The five FDT overlays remain identified as M52XQ board IDs R05, R02, R01, R03 and R00, with the Novatek selector in all five.
