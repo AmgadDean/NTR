@@ -671,3 +671,11 @@ The user supplied root-shell property output from the target handset:
 - `[ro.revision]: [5]`
 
 This confirms hardware revision **R05** for the uploaded M52XQ DTBO table. The corresponding table entry is board ID `<0x22 0x5>` (R05), entry index 0 in the inspected image. The table's R05 overlay selects `novatek,NVT-ts` at I²C address `0x62`, with IRQ GPIO 81 and reset GPIO 105. This identifies the matching board-revision entry in the supplied image; it does not independently prove the image is the active DTBO currently flashed on the handset or establish EGY-to-EUR source mapping.
+
+### Stock Yupik DT build-chain inspection (2026-12-19)
+
+Inspected the M52 stock source branch `AmgadDean/m52-ost:sep-15/stock`, file `arch/arm64/boot/dts/vendor/qcom/Makefile` (blob `d04599bb040ed1c2b9c5389df72aa9e121cd5d9a`). The Qualcomm vendor Makefile enables the Yupik DT overlay family under `CONFIG_BUILD_ARM64_DT_OVERLAY=y` and explicitly assigns the standard Yupik overlays to `yupik.dtb` as their base (for example, `yupik-idp-overlay.dtbo-base := yupik.dtb`). The same file lists the related `yupikp` and `yupik-iot` families with their own base DTBs.
+
+This confirms that the stock source contains a real Yupik base-DTB build path and that the Samsung overlay process is layered on top of Qualcomm's base DT build. It does **not** by itself identify the M52 R05 overlay's source variant or prove that the candidate Linux 6.6 base DTB is binary/ABI-compatible with the stock Yupik DTB. The M52-specific board overlay definitions are not present in this Qualcomm Makefile; they must be located in the Samsung/vendor device DTS build files before a reproducible R05 DTBO build can be specified. Do not build an M52 DTBO from the generic Yupik overlay targets alone.
+
+**Current result:** base-DTB family identified; M52 R05 source mapping and complete Samsung overlay invocation remain unresolved. No DTBO was generated or modified, and the compile-only kernel artifact remains non-flashable.
