@@ -718,3 +718,22 @@ The candidate's `sm7325-samsung-m52xq.dtb` is built from a different DTSI hierar
 4. If that base cannot be reproduced, stop the stock-DTBO reuse path and design a validated single-DTB boot integration instead; do not fabricate a DTBO or substitute the candidate DTB.
 
 No source DTS, build rule, or workflow was changed in this audit. No DTBO was generated, and the Linux 6.6 artifact remains compile-only and not approved for flashing.
+
+
+### R05 overlay phandle/fixup dependency audit (2026-12-19)
+
+Inspected the full stock EUR-open R05 source blob `m52xq_eur_open_w00_r05.dts` (504,014 bytes; blob `36c75013ddefbd3a8ee2c026bdc3a23d558509ef`). This is the same source blob as the CIS-Serbia R05 file established above.
+
+**Overlay structure**
+- The generated overlay contains 873 `fragment@` nodes and 272 locally assigned phandles (values 1–272).
+- Its fragments use root `target-path = "/"` and numeric `target = <0xffffffff>` placeholders; the source has both `__fixups__` and `__local_fixups__` sections.
+- The external `__fixups__` section contains symbol dependencies on the base tree, including `tlmm`, plus numerous fragment target and GPIO/interrupt references. The local-fixup section records offsets of phandle-bearing properties inside the overlay so the overlay apply step can relocate its own phandles.
+- The overlay is therefore not a self-contained M52 peripheral tree that can simply be appended to any SM7325 DTB. It relies on a compatible base-tree symbol namespace and overlay fixup behavior. Its numeric phandle values are overlay-local values to be relocated; they must not be mistaken for a stable base-DTB ABI.
+
+**Compatibility implication**
+A Linux 6.6 DTB that merely has the same SoC compatible string or some similarly named nodes is not sufficient. The target base must export every required symbol referenced by `__fixups__`, and its node paths/properties and semantics must match the overlay's assumptions. The candidate source does include Samsung-specific SM7325 nodes and the `mem-offline` reservation, but that alone does not establish the full Yupik base symbol/fixup contract. No actual overlay-apply test or complete symbol-set comparison has been run yet.
+
+**Next gate**
+Before attempting to compile or package this stock R05 overlay for Linux 6.6, extract the complete external-fixup symbol list, compare it with symbols exported by a built candidate DTB and a stock Yupik DTB, then run a real overlay-apply validation against the intended base. A compile-only DTBO is not sufficient. If required symbols or node semantics are absent, the stock overlay must not be reused unchanged.
+
+No kernel source, DTS, build rule, workflow, or DTBO was changed in this audit. No DTBO was generated or flashed; the Linux 6.6 artifact remains compile-only and not approved for flashing.
