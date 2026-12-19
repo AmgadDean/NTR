@@ -692,3 +692,29 @@ Located the Samsung device DTS directory and its actual build file in `AmgadDean
 The uploaded DTBO's Samsung trailer identifies build `M526BRXXU4CXD1` and target string `SM-M526BR_EUR_XX_QKEY0`. Combined with the source comparison, the strongest defensible conclusion is that its metadata points to the EUR build family, while the R05 overlay source itself cannot distinguish EUR from CIS because those two regional R05 DTS files are identical. The trailer does not establish an EGY-specific source variant, and the user's EGY CSC string does not override the binary's EUR target metadata. The uploaded file's active-on-device status remains unproven.
 
 **Build consequence:** the stock M52 R05 DTS source and regional build gates are now located, but producing a valid Linux 6.6 DTBO still requires a compatible Yupik base DTB and validation of Samsung's DTBO packing/signing/trailer process. Do not use the SWA variant, and do not claim EGY mapping from this evidence. No DTBO was built or flashed.
+
+
+### Linux 6.6 Yupik base-DTB compatibility gate (2026-12-19)
+
+A direct source comparison was made between the pinned Linux 6.6 candidate and the M52 stock kernel tree.
+
+**Candidate Linux 6.6 chain**
+- The candidate M52 board file `arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts` includes `sm7325-samsung-common.dtsi`.
+- That common file includes `sm7325.dtsi`, which in turn includes `sc7280.dtsi`, plus PMIC DTSI files. The candidate Makefile builds `sm7325-samsung-m52xq.dtb` as a normal board DTB.
+- The candidate board file sets its own M52 board peripherals and does not provide the stock Samsung `yupik.dtb` base target or the M52 regional DTBO targets.
+
+**Stock Samsung DTBO chain**
+- Stock `arch/arm64/boot/dts/vendor/qcom/yupik.dts` includes `yupik.dtsi`; that source defines the Qualcomm Yupik root, MSM IDs, memory and SoC topology.
+- Stock `arch/arm64/boot/dts/samsung/m52/m52xq/Makefile` explicitly sets `SEC_YUPIK_BASE_DTB := ../../../vendor/qcom/yupik.dtb` and assigns all M52 EUR/SWA/CIS overlays to that base.
+- The stock M52 R05 overlays therefore target the Samsung stock Yupik base-DTB structure, not merely any DTB whose compatible string mentions SM7325.
+
+**Compatibility decision**
+The candidate's `sm7325-samsung-m52xq.dtb` is built from a different DTSI hierarchy (`sm7325.dtsi` / `sc7280.dtsi`) than stock `yupik.dtb` (`yupik.dtsi`). No source-equivalence, label/phandle equivalence, or binary compatibility has been demonstrated. The stock R05 overlay cannot safely be compiled against the candidate M52 DTB by changing only the base filename. The prior CI DTB success is not a DTBO compatibility result.
+
+**Next valid route**
+1. Compare the complete stock Yupik DTSI include graph and required labels/phandles with the pinned 6.6 tree.
+2. Determine whether the full stock Yupik base source can be ported to Linux 6.6 without conflicting with the candidate SoC DTS hierarchy.
+3. Only after a real `yupik.dtb`-equivalent base and Samsung overlay fixup conventions are reproducible should the R05 overlay be built and checked against the uploaded stock table.
+4. If that base cannot be reproduced, stop the stock-DTBO reuse path and design a validated single-DTB boot integration instead; do not fabricate a DTBO or substitute the candidate DTB.
+
+No source DTS, build rule, or workflow was changed in this audit. No DTBO was generated, and the Linux 6.6 artifact remains compile-only and not approved for flashing.
