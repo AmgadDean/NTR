@@ -679,3 +679,16 @@ Inspected the M52 stock source branch `AmgadDean/m52-ost:sep-15/stock`, file `ar
 This confirms that the stock source contains a real Yupik base-DTB build path and that the Samsung overlay process is layered on top of Qualcomm's base DT build. It does **not** by itself identify the M52 R05 overlay's source variant or prove that the candidate Linux 6.6 base DTB is binary/ABI-compatible with the stock Yupik DTB. The M52-specific board overlay definitions are not present in this Qualcomm Makefile; they must be located in the Samsung/vendor device DTS build files before a reproducible R05 DTBO build can be specified. Do not build an M52 DTBO from the generic Yupik overlay targets alone.
 
 **Current result:** base-DTB family identified; M52 R05 source mapping and complete Samsung overlay invocation remain unresolved. No DTBO was generated or modified, and the compile-only kernel artifact remains non-flashable.
+
+### M52 R05 regional overlay source comparison (2026-12-19)
+
+Located the Samsung device DTS directory and its actual build file in `AmgadDean/m52-ost:sep-15/stock`:
+
+- `arch/arm64/boot/dts/samsung/Makefile` selects `m52/m52xq` when `CONFIG_SEC_M52XQ_PROJECT=y`.
+- `arch/arm64/boot/dts/samsung/m52/m52xq/Makefile` declares three independent regional DTBO lists (EUR, SWA, CIS), each using `../../../vendor/qcom/yupik.dtb` as its base and gated by its regional machine config (`CONFIG_MACH_M52XQ_EUR_OPEN`, `CONFIG_MACH_M52XQ_SWA_INS`, `CONFIG_MACH_M52XQ_CIS_SER`).
+- R05 EUR source `m52xq_eur_open_w00_r05.dts` and R05 CIS source `m52xq_cis_ser_w00_r05.dts` are **byte-identical**, both Git blob `36c75013ddefbd3a8ee2c026bdc3a23d558509ef` (504,014 bytes).
+- R05 SWA source `m52xq_swa_ins_w00_r05.dts` is distinct, blob `24222e56d59f9fbd180a728e4696b112a0edcc64` (504,014 bytes). Its differences include the PA/WF/AP thermistor node identities, ADC channels/tables and related symbol paths/phandles; this is not a safe interchangeable regional variant.
+
+The uploaded DTBO's Samsung trailer identifies build `M526BRXXU4CXD1` and target string `SM-M526BR_EUR_XX_QKEY0`. Combined with the source comparison, the strongest defensible conclusion is that its metadata points to the EUR build family, while the R05 overlay source itself cannot distinguish EUR from CIS because those two regional R05 DTS files are identical. The trailer does not establish an EGY-specific source variant, and the user's EGY CSC string does not override the binary's EUR target metadata. The uploaded file's active-on-device status remains unproven.
+
+**Build consequence:** the stock M52 R05 DTS source and regional build gates are now located, but producing a valid Linux 6.6 DTBO still requires a compatible Yupik base DTB and validation of Samsung's DTBO packing/signing/trailer process. Do not use the SWA variant, and do not claim EGY mapping from this evidence. No DTBO was built or flashed.
