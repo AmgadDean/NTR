@@ -903,3 +903,22 @@ Reviewed the existing UN1CA M52 target and its boot repacking scripts against th
 The exact stock M52 NT36xxx header defines `BOOT_UPDATE_FIRMWARE_NAME` as `novatek_ts_fw.bin`. Its firmware-update implementation calls `request_firmware()` for that filename and may program the controller during the delayed boot update path. The stock M52 firmware directory currently contains ABOV, STM and Synaptics blobs, but no `novatek_ts_fw.bin` was found in the repository tree.
 
 The experimental CI deliberately disables `BOOT_UPDATE_FIRMWARE` and does not stage a Novatek firmware blob. This avoids an unverified firmware flash attempt, but means the build has not established that the touchscreen controller's currently installed firmware is suitable for this Linux 6.6 driver. Do not enable boot-time firmware update until the exact R05 Novatek blob, version compatibility, checksum and recovery behavior are verified. The driver should first be validated in a no-flash/read-only firmware-identification mode on hardware.
+
+
+### Run #93: MUIC common and Android switch provider compile follow-up
+
+Run #93 completed successfully on 2026-12-20:
+https://github.com/AmgadDean/NTR/actions/runs/50635381897
+
+The workflow now stages the stock-derived M52 MUIC common core, notifier and parameter sources, plus the isolated Android switch-class provider, into the pinned Linux 6.6 candidate. It also uses the exact M52-selected MUIC notifier header. The build compiles these objects and completes the kernel Image and M52 DTB build.
+
+Artifact: `m52xq-linux-6.6-compile-only` (artifact ID `17369848649`, SHA-256 `74208356069a7a22b0e3c38e6424688a8faae57e57604f326a416096ace4d768`). It contains Image, standalone M52 DTB, modules archive, final config, readiness report and per-object undefined-symbol reports. It is still compile-only and is not a boot/vendor_boot/DTBO package.
+
+The artifact confirms:
+- `switch_class.o`, `muic-core.o`, `muic_notifier.o` and `muic_param.o` were built.
+- The kernel Image and M52 DTB build completed successfully.
+- The readiness report still explicitly marks the SM5714 MUIC child driver unresolved: there is no `MUIC_SM5714` Kconfig/driver implementation in the candidate.
+- Object-level `nm -u` reports show references from MUIC core to `alt_cb_patch_nops`, `get_afc_mode`, `get_switch_sel`, `get_uart_sel`, MUIC notifier APIs and switch-class APIs. These are per-object references, not proof of unresolved final-image symbols; the Image link completed. Their provider mapping and runtime behavior still need explicit review.
+- The notifier object has only the expected sec-class, printk, rwsem and blocking-notifier references in its reported undefined-symbol list; no PDIC/Type-C/VBUS notifier reference was reported.
+
+**Port boundary:** this is progress on the shared MUIC infrastructure only. Do not enable or claim SM5714 MUIC support, AFC/QC, PDIC/Type-C role handling, water/accessory detection or full charging coordination. The SM5714 MUIC driver and Samsung event-provider chain remain incomplete. No hardware cable-detection or charging test has been performed.
