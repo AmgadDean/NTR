@@ -851,3 +851,28 @@ This validates that the scripted native-DTS edits were applied and survived DTB 
 **Next gate:** continue the native-DTB path rather than reusing the stock R05 overlay. Audit the exact bootloader DT selection and M52 Android 16 boot/vendor_boot partition layout, then determine whether the native board DTB can be supplied through the device's actual boot chain without the incompatible stock overlay. Keep all packaging and runtime work experimental until that contract is proven.
 
 No kernel Image, DTB or module artifact from this run is approved for flashing.
+
+
+### Linux 6.6 compile validation and stock DTBO build-contract audit (2026-12-20)
+
+The latest isolated bring-up workflow completed successfully:
+
+- Actions run #90: https://github.com/AmgadDean/NTR/actions/runs/50579723938
+- Branch: `upgrade/linux-6.6-android16-m52xq`
+- Head commit: `5cfbc8d5cecf0b6667d693e8cfd29f57269db7ab`
+- Result: all workflow steps passed, including R05 DTS correction application, the Novatek devm cleanup assertion, enforcing configuration preparation, required driver-object checks, Image/DTB compilation and artifact upload.
+- Artifact: `m52xq-linux-6.6-compile-only`, ID `17347683844`, SHA-256 `2f5669f732687ff71487fdfbe418edc773b12eb22f0c2e50b24739a677ef5b5f`.
+- The artifact contains Image, native M52 DTB, modules archive, final config and readiness/undefined-symbol reports. It contains no DTBO and no boot/vendor_boot image.
+
+A follow-up read of the stock M52 kernel's exact DTS Makefiles at stock commit `e76fd1fdabdca7554e5d7df0dbd10dcbabdfb3fd` establishes the original DTBO build contract:
+
+- `arch/arm64/boot/dts/samsung/m52/m52xq/Makefile` only defines the regional overlays when `CONFIG_BUILD_ARM64_DT_OVERLAY=y`.
+- All EUR, SWA and CIS overlay lists are explicitly based on `../../../vendor/qcom/yupik.dtb` (`SEC_YUPIK_BASE_DTB`).
+- The EUR/SWA/CIS lists are gated separately by `CONFIG_MACH_M52XQ_EUR_OPEN`, `CONFIG_MACH_M52XQ_SWA_INS` and `CONFIG_MACH_M52XQ_CIS_SER`.
+- The Samsung DTS directory selector adds `m52/m52xq` only when `CONFIG_SEC_M52XQ_PROJECT=y`.
+
+This confirms the stock DTBO is not a self-contained board blob: its build requires the Samsung Yupik base DTB plus a regional project selection and the overlay build option. The candidate Linux 6.6 tree currently produces a native `sm7325-samsung-m52xq.dtb` on its SC7280-derived hierarchy, not the stock Yupik base. Therefore the stock overlay cannot be made into a valid Linux 6.6 DTBO merely by invoking the overlay compiler or changing the filename. The previously measured 131 unresolved overlay symbols remain a hard incompatibility.
+
+**Boot-chain decision remains open.** The next required evidence is the actual M52 Android 16 boot chain/partition contract for the intended One UI 8 build: boot header version, whether the kernel DTB is appended to boot or supplied through a separate DTB/DTBO partition, vendor_boot fragment/header expectations, bootloader DT selection behavior, and AVB/vbmeta constraints. The stock kernel DTS Makefiles do not establish these partition facts. Do not create a guessed boot.img/vendor_boot.img or a guessed DTBO. Obtain the exact target firmware's partition metadata and matching boot/vendor_boot images, then inspect their headers and embedded DT structures before choosing a packaging route.
+
+No boot image, vendor_boot image or DTBO was generated in this audit. No flashable package is available. The Linux 6.6 artifact remains compile-only and is not approved for flashing.
