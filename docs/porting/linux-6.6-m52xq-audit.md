@@ -814,3 +814,21 @@ The measured candidate DTB exports only 16 of the stock R05 overlay's 147 requir
 **Engineering decision:** do not attempt to make the existing Linux 6.6 candidate DTB accept the stock Samsung R05 overlay by adding aliases or empty nodes. Treat the stock overlay as incompatible with the current base. The next viable path is a native M52 device tree for the Linux 6.6 SoC hierarchy, carrying across only the verified M52 board-level device configuration and translating each required resource to the actual candidate providers. Any imported Yupik node must be reconciled against the candidate binding, address map, clocks, interrupts, regulators and pinctrl implementation before use. A full Yupik-base port remains a separate, high-risk alternative and is not justified by the current evidence.
 
 No DTS, DTBO, kernel source, build workflow or flash package was changed in this audit. No new DTBO was generated.
+
+
+### Candidate Linux 6.6 M52 DTS review (pinned source)
+
+Reviewed the actual candidate board DTS and common include at Project-Kernel-Panic commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f` (branch `wip-dev`):
+- `arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts` (blob `5246311a1531e687dd2d74aa644cb031ab5e0222`)
+- `arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi` (blob `876e0c1b5fcfc0fcd58bf61fda9db6025e8081c1`)
+
+This confirms the candidate is a native M52 board DTS on the SM7325/SC7280 hierarchy and already carries several M52-specific devices, but it is not yet ready for Samsung One UI 8 integration:
+
+1. **SELinux boot arguments are explicitly permissive.** The common DTS `/chosen/bootargs` sets `androidboot.selinux=permissive enforcing=0`. This must not ship in a One UI target. A later integration must remove these overrides and validate enforcing SELinux with the actual vendor policy/boot chain. Do not treat a successful kernel compile as evidence of One UI compatibility.
+2. **All three touchscreen controllers are enabled simultaneously.** The board DTS marks STM at I2C address 0x49, Synaptics at 0x4b, and Novatek at 0x62 as `okay`, all sharing touchscreen IRQ GPIO 81. The uploaded stock R05 DTBO selects `novatek,NVT-ts`; for this R05 hardware configuration, the native DT must select Novatek and disable the unused STM and Synaptics nodes unless runtime board evidence proves otherwise.
+3. **Touch interrupt trigger differs from stock R05.** Candidate DTS declares `IRQ_TYPE_LEVEL_LOW`, while the inspected stock R05 overlay uses edge-rising for the Novatek interrupt. This discrepancy must be resolved against the exact M52 driver and hardware behavior before runtime testing; blindly copying either value is not acceptable.
+4. **The display and PMIC nodes are present in the candidate native hierarchy**, and its common include defines the regulator providers used by the M52 panel and touchscreen. This is a better basis for translating M52 board data than importing the entire stock Yupik base, but each regulator, GPIO, clock and panel connection still needs validation against stock M52 data and Linux 6.6 bindings.
+
+**Immediate next porting corrections to prepare (not applied in this audit):** remove permissive SELinux bootargs; make the R05 native touchscreen selection Novatek-only; resolve the Novatek IRQ trigger mismatch; then run DT schema checks and compare the resulting compiled DTB against stock M52 device configuration. These must be validated in CI before any boot-image packaging.
+
+No upstream candidate source or NTR DTS was modified by this review. No DTBO was generated, and the current compile-only artifact remains unsuitable for flashing.
