@@ -876,3 +876,23 @@ This confirms the stock DTBO is not a self-contained board blob: its build requi
 **Boot-chain decision remains open.** The next required evidence is the actual M52 Android 16 boot chain/partition contract for the intended One UI 8 build: boot header version, whether the kernel DTB is appended to boot or supplied through a separate DTB/DTBO partition, vendor_boot fragment/header expectations, bootloader DT selection behavior, and AVB/vbmeta constraints. The stock kernel DTS Makefiles do not establish these partition facts. Do not create a guessed boot.img/vendor_boot.img or a guessed DTBO. Obtain the exact target firmware's partition metadata and matching boot/vendor_boot images, then inspect their headers and embedded DT structures before choosing a packaging route.
 
 No boot image, vendor_boot image or DTBO was generated in this audit. No flashable package is available. The Linux 6.6 artifact remains compile-only and is not approved for flashing.
+
+
+### One UI packaging and native-DTB handoff audit (2026-12-20)
+
+Reviewed the existing UN1CA M52 target and its boot repacking scripts against the experimental Linux 6.6 outputs.
+
+**Observed packaging contract**
+- UN1CA `target/m52xq/config.sh` identifies the device as `m52xq` / `sm7325`, with shipping API 30 and platform SDK 33. These are the existing ROM target assumptions; they do not prove compatibility with the experimental Android 16 kernel.
+- The existing `repack-boot.sh` starts from a stock `boot.img`, removes its AVB footer, unpacks it, replaces only the kernel payload, and repacks it.
+- The existing `repack-vendor-boot.sh` starts from stock `vendor_boot.img`, unpacks it, replaces the DTB payload, expands the fstab entries, adds selected firmware and modules, then repacks it.
+- For `DEVICE_IMAGE=M52`, that script currently stages ABOV haptics firmware and Synaptics touchscreen firmware (`s3908_m52xq*.bin`). The experimental native DTB currently enables Novatek NT36xxx and disables Synaptics/STM. This is a concrete firmware/driver integration mismatch to resolve: do not assume the existing M52 vendor_boot repack script is correct for the Novatek-only R05 configuration.
+- The Linux 6.6 compile workflow currently emits Image, standalone DTB and modules archive only. It does not unpack/repack stock boot or vendor_boot, inspect the target boot header/DTB placement, generate a DTBO, or validate AVB/boot-chain compatibility.
+
+**Implications**
+1. A plausible integration path is to preserve the target's stock boot image structure and replace its kernel payload, then integrate the native M52 DTB into vendor_boot only if the actual M52 boot header and bootloader handoff confirm that this is where the active DTB is loaded. This remains a hypothesis until checked against the exact installed firmware images and partition metadata.
+2. Do not package the current DTB into vendor_boot yet. First inspect the exact EGY/OJM firmware's boot and vendor_boot headers, ramdisk layout, DTB contents/placement, AVB descriptors, and active DTBO partition selection. Compare the installed firmware identity with the user's actual boot-chain version; do not infer it from the CSC alone.
+3. Resolve the Novatek firmware requirement from the exact M52 stock driver and firmware blobs. The current UN1CA repacker's Synaptics firmware staging must not be carried over blindly while Synaptics is disabled in the experimental native DTB.
+4. The existing stock R05 DTBO remains incompatible with the candidate native base (131 required external symbols are absent); this packaging audit does not change that result.
+
+**Next gate:** obtain and inspect the exact matching M52 EGY/OJM stock `boot.img`, `vendor_boot.img`, and `dtbo.img` (or a complete firmware package from which they can be extracted). Then build a read-only boot-chain report before changing any repackaging script. No boot/vendor_boot image was created or flashed in this audit.
