@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/Build_M52_6.6_Bringup.yml
       - docs/porting/linux-6.6-m52xq-audit.md
+      - porting/linux-6.6/**
       - porting/linux-6.6/muic/**
       - porting/linux-6.6/switch/**
   workflow_dispatch:
@@ -33,6 +34,15 @@ jobs:
           ref: b678a42d44e2d575b7fab550ba3d8bd04092c61f
           path: kernel
           fetch-depth: 1
+      - name: Apply audited M52 R05 device-tree corrections
+        working-directory: kernel
+        run: |
+          set -euxo pipefail
+          python3 "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/apply-m52-r05-dts.py"
+          grep -q 'androidboot.selinux=enforcing enforcing=1' arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi
+          grep -A24 'touchscreen@49' arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts | grep -q 'status = "disabled"'
+          grep -A24 'touchscreen@4b' arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts | grep -q 'status = "disabled"'
+          grep -A8 'touchscreen@62' arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts | grep -q 'IRQ_TYPE_EDGE_RISING'
       - name: Stage isolated M52 MUIC notifier provider
         working-directory: kernel
         run: |
@@ -112,9 +122,6 @@ jobs:
             echo "Refusing to build with always-permissive SELinux"
             exit 1
           fi
-          sed -i \
-            's/androidboot.selinux=permissive enforcing=0/androidboot.selinux=enforcing enforcing=1/' \
-            arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi
           if grep -Eq 'androidboot.selinux=permissive|enforcing=0' \
             arch/arm64/boot/dts/qcom/sm7325-samsung-common.dtsi; then
             echo "Refusing to build with permissive SELinux boot arguments"
