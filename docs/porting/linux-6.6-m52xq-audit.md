@@ -832,3 +832,22 @@ This confirms the candidate is a native M52 board DTS on the SM7325/SC7280 hiera
 **Immediate next porting corrections to prepare (not applied in this audit):** remove permissive SELinux bootargs; make the R05 native touchscreen selection Novatek-only; resolve the Novatek IRQ trigger mismatch; then run DT schema checks and compare the resulting compiled DTB against stock M52 device configuration. These must be validated in CI before any boot-image packaging.
 
 No upstream candidate source or NTR DTS was modified by this review. No DTBO was generated, and the current compile-only artifact remains unsuitable for flashing.
+
+
+### R05 native-DTS correction build validation (2026-12-20)
+
+The R05 correction script and workflow integration were exercised by Actions run #87:
+https://github.com/AmgadDean/NTR/actions/runs/50576387719
+
+- Commit: `e438d5bd5ff1492c298264dd7e2b56ad2f4a4a82`
+- Result: workflow and all steps succeeded, including application of the R05 corrections, enforcing-config preparation, required-driver object checks, kernel Image/DTB compilation and artifact upload.
+- Artifact: `m52xq-linux-6.6-compile-only`, ID `17346981880`, SHA-256 `44c000e1a7c2caaee827998e7851f8f62d2a5cdccdba54db9d677b3712d7acd0`.
+- Built DTB: 159,745 bytes. Its parsed `/chosen/bootargs` contains `androidboot.selinux=enforcing enforcing=1`.
+- Parsed built touch nodes: `touchscreen@49` (STM) is `disabled`; `touchscreen@4b` (Synaptics) is `disabled`; `touchscreen@62` (Novatek) is `okay` and its interrupt specifier uses the rising-edge flag.
+- CI reports the required M52 driver objects compiled.
+
+This validates that the scripted native-DTS edits were applied and survived DTB compilation. It does **not** validate touch operation, SELinux policy compatibility, or successful Android boot. The existing stock R05 overlay remains incompatible with this candidate base: the prior binary audit found 131 of its 147 required external symbols missing. This run did not generate a DTBO or boot/vendor_boot package.
+
+**Next gate:** continue the native-DTB path rather than reusing the stock R05 overlay. Audit the exact bootloader DT selection and M52 Android 16 boot/vendor_boot partition layout, then determine whether the native board DTB can be supplied through the device's actual boot chain without the incompatible stock overlay. Keep all packaging and runtime work experimental until that contract is proven.
+
+No kernel Image, DTB or module artifact from this run is approved for flashing.
