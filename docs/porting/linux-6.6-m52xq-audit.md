@@ -922,3 +922,15 @@ The artifact confirms:
 - The notifier object has only the expected sec-class, printk, rwsem and blocking-notifier references in its reported undefined-symbol list; no PDIC/Type-C/VBUS notifier reference was reported.
 
 **Port boundary:** this is progress on the shared MUIC infrastructure only. Do not enable or claim SM5714 MUIC support, AFC/QC, PDIC/Type-C role handling, water/accessory detection or full charging coordination. The SM5714 MUIC driver and Samsung event-provider chain remain incomplete. No hardware cable-detection or charging test has been performed.
+
+### Run #93 artifact and regional-config review (2026-12-20)
+
+Downloaded and inspected the actual Actions #93 artifact, rather than relying only on the green workflow status.
+
+- The archive contains a Linux 6.6.144 Image (37,943,808 bytes), native M52 DTB (159,745 bytes), modules archive (31,000,139 bytes), final kernel config and driver/symbol reports.
+- It contains no boot.img, vendor_boot.img, or dtbo.img; it remains compile-only.
+- The final config selects CONFIG_SEC_M52XQ_PROJECT=y, CONFIG_ARCH_YUPIK=y, and CONFIG_MACH_M52XQ_EUR_OPEN=y.
+- The intended device firmware context supplied by the user is EGY/OJM. The selected EUR_OPEN project flag is therefore not yet demonstrated to represent the user's EGY configuration. The previously compared stock R05 EUR and CIS overlay source files are identical, but that does not establish EGY/OJM equivalence. Do not label this build EGY-validated or package a regional DT overlay on this assumption.
+- Before packaging, identify the exact EGY/OJM boot-chain and regional DT selection contract, then either select a source-supported, verified regional target or keep the native-DTB build explicitly unassigned to a regional overlay. Do not invent a MACH_M52XQ_EGY symbol.
+
+The successful #93 build still provides useful compile evidence for the candidate kernel, native M52 DTB, modules and isolated MUIC common/switch objects. It does not establish bootability, regional correctness, One UI 8 compatibility, or hardware operation.
