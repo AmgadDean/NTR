@@ -896,3 +896,10 @@ Reviewed the existing UN1CA M52 target and its boot repacking scripts against th
 4. The existing stock R05 DTBO remains incompatible with the candidate native base (131 required external symbols are absent); this packaging audit does not change that result.
 
 **Next gate:** obtain and inspect the exact matching M52 EGY/OJM stock `boot.img`, `vendor_boot.img`, and `dtbo.img` (or a complete firmware package from which they can be extracted). Then build a read-only boot-chain report before changing any repackaging script. No boot/vendor_boot image was created or flashed in this audit.
+
+
+### Novatek firmware dependency check
+
+The exact stock M52 NT36xxx header defines `BOOT_UPDATE_FIRMWARE_NAME` as `novatek_ts_fw.bin`. Its firmware-update implementation calls `request_firmware()` for that filename and may program the controller during the delayed boot update path. The stock M52 firmware directory currently contains ABOV, STM and Synaptics blobs, but no `novatek_ts_fw.bin` was found in the repository tree.
+
+The experimental CI deliberately disables `BOOT_UPDATE_FIRMWARE` and does not stage a Novatek firmware blob. This avoids an unverified firmware flash attempt, but means the build has not established that the touchscreen controller's currently installed firmware is suitable for this Linux 6.6 driver. Do not enable boot-time firmware update until the exact R05 Novatek blob, version compatibility, checksum and recovery behavior are verified. The driver should first be validated in a no-flash/read-only firmware-identification mode on hardware.
