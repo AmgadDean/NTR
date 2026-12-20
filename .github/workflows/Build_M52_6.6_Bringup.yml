@@ -43,6 +43,7 @@ jobs:
           grep -A24 'touchscreen@49' arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts | grep -q 'status = "disabled"'
           grep -A24 'touchscreen@4b' arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts | grep -q 'status = "disabled"'
           grep -A8 'touchscreen@62' arch/arm64/boot/dts/qcom/sm7325-samsung-m52xq.dts | grep -q 'IRQ_TYPE_EDGE_RISING'
+          ! grep -q 'kfree(ts);' drivers/input/touchscreen/nt36xxx/nt36xxx.c
       - name: Stage isolated M52 MUIC notifier provider
         working-directory: kernel
         run: |
