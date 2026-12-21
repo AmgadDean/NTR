@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - upgrade/susfs-v2.4.0-m52-5.4
+      - feature/apatch-m52-5.4
   workflow_dispatch:
     inputs:
       variant:
@@ -105,9 +106,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KERNELSU_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.kernelsu }}
-  SUSFS_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.SuSFS }}
-  NOMOUNT_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.nomount }}
+  APATCH_ENABLED: ${{ github.ref_name == 'feature/apatch-m52-5.4' && 'true' || 'false' }}
+  KERNELSU_ENABLED: ${{ github.ref_name == 'feature/apatch-m52-5.4' && 'false' || (github.event_name == 'push' && 'true' || github.event.inputs.kernelsu) }}
+  SUSFS_ENABLED: ${{ github.ref_name == 'feature/apatch-m52-5.4' && 'false' || (github.event_name == 'push' && 'true' || github.event.inputs.SuSFS) }}
+  NOMOUNT_ENABLED: ${{ github.ref_name == 'feature/apatch-m52-5.4' && 'false' || (github.event_name == 'push' && 'true' || github.event.inputs.nomount) }}
   KSU_REPO: ${{ github.event_name == 'push' && 'https://github.com/Baka-SU/BakaSU.git' || github.event.inputs.ksu_repo }}
   KSU_BRANCH: ${{ github.event_name == 'push' && 'fa2d5e6d9b12ad1afea5e3c36463aca3ef6b42cd' || (github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch) }}
   HOOK_TYPE: ${{ github.event_name == 'push' && 'inline' || github.event.inputs.hook_type }}
