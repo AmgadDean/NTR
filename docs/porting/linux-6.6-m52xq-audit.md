@@ -968,3 +968,18 @@ The inspected reference pair establishes that this firmware family places a Yupi
 Do not replace the vendor_boot DTB with the current native Linux 6.6 DTB, do not package the compile-only Image into boot.img, and do not reuse the stock 5.4-gki modules/ramdisk with Linux 6.6. The next packaging gate is to verify the intended installed firmware's partition metadata/active DTBO selection and regional identity, then reconcile the native-DTB bootloader handoff and vendor ramdisk/module/firmware contents. The Novatek firmware dependency and the existing Synaptics firmware staging mismatch also remain unresolved.
 
 No image was repacked, no DTBO was generated, and nothing was flashed. Linux 6.6 remains compile-only and not approved for flashing.
+
+### Live device boot-chain identity supplied by user (2026-12-21)
+
+The user supplied live `getprop`, `/proc/cmdline`, and `/dev/block/by-name` output from the running M52:
+- System fingerprint: `samsung/r0qxxx/r0q:16/BP2A.250605.031.A3/S901EXXSEGZH4:user/release-keys` (S22-family system identity).
+- Vendor and bootimage fingerprints: `samsung/m52xqxx/m52xq:11/RP1A.200720.012/M526BRXXS7CYE1:user/release-keys` (M52 vendor identity).
+- Bootloader cmdline identity: `androidboot.bootloader=M526BRXXU4CXD1`; `androidboot.em.model=SM-M526BR`; `androidboot.revision=5`; `androidboot.sales_code=EGY`; `androidboot.carrierid=MID`.
+- Live cmdline reports `androidboot.dtbo_idx=2` and `androidboot.dtb_idx=0`.
+- By-name links exist for `boot` (`/dev/block/sda19`), `vendor_boot` (`/dev/block/sda21`), `dtbo` (`/dev/block/sda22`), `vbmeta` (`/dev/block/sde19`), `vbmeta_system` (`/dev/block/sda24`), and `super` (`/dev/block/sda26`).
+
+This confirms a hybrid runtime identity: Android 16 S22-family system fingerprint with M52 vendor fingerprint, M52 model/bootloader identity and EGY sales code. It does not prove that the uploaded stock reference boot/vendor_boot/dtbo images are the exact images currently installed.
+
+**DTBO selection discrepancy requiring verification:** the previously inspected reference `dtbo.img` table has entry 0 = R05, entry 1 = R02, entry 2 = R01, entry 3 = R03, entry 4 = R00/default. The live cmdline says `androidboot.dtbo_idx=2`, while also reporting hardware revision 5. Do not assume this index directly selects the corresponding table entry without checking the actual installed DTBO and the running flattened device tree; if it is a direct table index, it would point to the R01 entry rather than R05. This discrepancy blocks regional/overlay claims and DTB packaging.
+
+Next evidence required: read-only dumps of the currently installed `boot`, `vendor_boot`, and `dtbo` partitions (or equivalent exact images), plus the live device-tree model/compatible. Compare those against the uploaded stock reference images before any packaging decision. No partition writes or flashing are authorized by this audit.
