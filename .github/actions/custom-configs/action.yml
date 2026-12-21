@@ -70,6 +70,12 @@ runs:
         require_files "$CONFIG_FILE"
         kcfg() { scripts/config --file "$CONFIG_FILE" "$@"; }
 
+        if [[ "${APATCH_ENABLED:-false}" == "true" ]]; then
+          kcfg --enable CONFIG_KALLSYMS
+          kcfg --enable CONFIG_KALLSYMS_ALL
+          log_info "APatch-compatible symbol configuration enabled"
+        fi
+
         if [[ "${KERNELSU_ENABLED:-false}" == "true" ]]; then
           kcfg --enable CONFIG_KSU
           case "${HOOK_TYPE:-kprobes}" in
