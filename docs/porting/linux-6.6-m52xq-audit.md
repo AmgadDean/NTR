@@ -948,3 +948,23 @@ https://github.com/AmgadDean/NTR/actions/runs/50638591175
 - Artifact: `m52xq-linux-6.6-compile-only`, ID `17372650894`, size 62,869,212 bytes, SHA-256 `24ca6fd0afe9f67d6673961e74b399c0fd6c61c9512e34bc594989291e52edf5`.
 
 This repeats the compile-only validation boundary: it does not establish bootability, EGY/OJM regional correctness, One UI 8 compatibility, peripheral runtime operation, or a safe flash package. The artifact is not a boot.img, vendor_boot.img or DTBO package. No hardware test was performed.
+
+### Stock M52 boot/vendor_boot image inspection (2026-12-21)
+
+The user supplied the LZ4-compressed stock reference images `boot.img.lz4` and `vendor_boot.img.lz4` from the `M526BRXXU4CXD1` firmware family. Both decompress to 96 MiB padded Android images. Their Samsung trailers agree on build `M526BRXXU4CXD1` and target string `SM-M526BR_EUR_XX_QKEY0`; the vendor_boot trailer timestamp is 2024-04-12 11:56:48 and the boot trailer timestamp is 2024-04-12 11:56:00. These trailers do not explicitly identify EGY/OJM, so the images are a matching M52 reference pair but not proof of the user's active EGY regional boot chain.
+
+**vendor_boot structure verified**
+- Android vendor boot header version 3; page size 4096; header size 2112 bytes.
+- Monolithic vendor ramdisk size 708,679 bytes, beginning at image offset 4096. No v4 vendor ramdisk table is present.
+- DTB size field 466,624 bytes; FDT totalsize 466,451 bytes; DTB begins at image offset 716,800 (page-aligned after the vendor ramdisk).
+- DTB is a Qualcomm Yupik base tree (`Qualcomm Technologies, Inc. Yupik SoC`, compatible `qcom,yupik`), not the standalone M52 R05 overlay.
+- Vendor ramdisk is gzip-compressed and expands to 3,627,008 bytes; its CPIO inventory contains 61 entries, including `first_stage_ramdisk/fstab.qcom` and `lib/modules/5.4-gki/` modules. The embedded module family and ramdisk are stock Linux 5.4-era components, not compatible evidence for the experimental 6.6 modules.
+- Decompressed vendor_boot SHA-256: `93476cfae2b94c63fbbf6336f8afaf9b3b4d73794fd3bfdd97e209a4f177601f`.
+- Decompressed boot SHA-256: `b1966119a97168132efa62ad48d220821507cedf286d50e2bc8b7177320450ec`.
+
+**Boot-chain consequence**
+The inspected reference pair establishes that this firmware family places a Yupik base DTB inside vendor_boot v3. The previously inspected `dtbo.img` contains the separate M52 board overlays. This supports the stock layout hypothesis for this reference firmware, but does not establish the active partition selection or exact EGY/OJM regional mapping on the user's installed One UI 8 port. The stock R05 overlay still cannot be applied to the current Linux 6.6 candidate base because 131 of its 147 required external symbols are absent.
+
+Do not replace the vendor_boot DTB with the current native Linux 6.6 DTB, do not package the compile-only Image into boot.img, and do not reuse the stock 5.4-gki modules/ramdisk with Linux 6.6. The next packaging gate is to verify the intended installed firmware's partition metadata/active DTBO selection and regional identity, then reconcile the native-DTB bootloader handoff and vendor ramdisk/module/firmware contents. The Novatek firmware dependency and the existing Synaptics firmware staging mismatch also remain unresolved.
+
+No image was repacked, no DTBO was generated, and nothing was flashed. Linux 6.6 remains compile-only and not approved for flashing.
