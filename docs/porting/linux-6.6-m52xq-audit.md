@@ -1152,3 +1152,14 @@ The exact R05 stock device-tree source was inspected at:
 4. The candidate's compiled S6E3FC3/S6E3HAB panel driver remains unrelated to this active panel and must not be used as a fallback binding.
 
 **Status:** the R05 mode/command profile and stock feature hooks are now inventoried, but no Linux 6.6 DRM adaptation has been written or compiled. The active panel remains a hard bring-up blocker. Next implementation work should inspect the candidate DSI host's DSC and command-mode capabilities and compare the R05 panel supply/host topology to the live merged FDT. No panel code or DTS binding has been changed.
+
+
+### Candidate Qualcomm DSI/DSC capability check
+
+The pinned Linux 6.6 candidate is not missing all relevant DSI infrastructure. Its `drivers/gpu/drm/msm/dsi/dsi_host.c` includes DRM DSC helpers, stores a `drm_dsc_config`, has command-mode and video-mode paths, and adjusts command-mode stream word count for DSC. The DSI manager checks DSC configuration, and the host exposes DSC configuration to the MSM display stack. Therefore a proper DRM panel adaptation is technically plausible without importing the Samsung display techpack wholesale.
+
+However, a concrete incompatibility was found in the candidate's command-mode DSC implementation: its own code comment states that the command-mode write word count assumes `slice_per_pkt = 1` and explicitly leaves support for other values as a TODO. The M52 R05 SW83109 stock profile specifies `qcom,mdss-dsc-slice-per-pkt = <2>`, two DSC encoders, and 540-pixel slice width. Do not silently translate this to one slice per packet or assume the host's DSC support is already compatible. The panel/host path needs an intentional implementation for the stock two-slice packet arrangement, plus verification of the DSC PPS and encoder topology.
+
+The current candidate M52 DTS still binds `panel@0` to `samsung,s6e3hab-amb667an01`; it has reset GPIO 44, vddio L18B 1.8 V, four data lanes and the DSI endpoint. Those board resources are useful starting references, but the compatible is wrong for the active SW83109 panel and must not be treated as a completed panel binding. The R05 stock profile separately maps TE to GPIO 80; the candidate DTS panel node currently does not declare a TE GPIO. A port must reconcile the TE interrupt/pinctrl and reset polarity/timing with the live merged FDT and candidate GPIO bindings.
+
+**Updated blocker:** candidate DSI command mode and DSC plumbing exist, but the stock SW83109's two-slice-per-packet DSC requirement is not supported by the candidate's current command-mode word-count calculation. Panel port remains blocked pending a deliberate host/DSC adaptation and mode/PPS validation. No candidate DSI host code or panel DTS has been modified.
