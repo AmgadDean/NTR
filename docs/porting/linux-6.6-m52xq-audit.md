@@ -1091,3 +1091,34 @@ The user supplied `running-live.dtb`, exported from the running device's merged 
 - The readiness report no longer treats NT36xxx compile coverage as active touch support.
 - The workflow labels S6E3FC3 as alternate-panel compile coverage and explicitly reports the active SW83109 display path as unverified.
 - This is an evidence-driven correction. No image was packaged or flashed. Linux 6.6 remains compile-only and not approved for device flashing.
+
+
+### SW83109 active display driver source discovery (2026-12-22)
+
+The exact stock panel source has now been located in `AmgadDean/m52-ost`, branch `sep-15/stock`:
+
+- Driver: `techpack/display/msm/samsung/SW83109_BF067XMM/ss_dsi_panel_SW83109_BF067XMM.c`
+  - blob SHA: `455bdd4f52ea7522caa35d9145735365d07764c3`
+  - 30,845 bytes
+- Panel header: `ss_dsi_panel_SW83109_BF067XMM.h`
+  - blob SHA: `05bdf794811fffda017743305be6855a924fe8e1`
+  - 88,850 bytes
+- MDNIE header: `ss_dsi_mdnie_SW83109_BF067XMM.h`
+  - blob SHA: `9218bcb722b48542491c150a77b1511d8ee9c960`
+  - 313,827 bytes
+- Kconfig:
+  `config PANEL_SW83109_BF067XMM_FHD`, depends on `DISPLAY_SAMSUNG`, described as SiliconWorks 83109 LDI, 1080x2400, M52XQ revision 02.
+
+**Porting compatibility finding**
+- This is not a standalone upstream DRM panel driver. It is written against Samsung's vendor display framework and types, including `struct samsung_display_driver_data`, `ss_get_cmds()`, `ss_panel_data_read()`, Samsung panel function callbacks, Samsung MDNIE, VRR, HBM/ACL/LPM and panel attachment helpers.
+- Its Kconfig depends on `DISPLAY_SAMSUNG`.
+- The pinned Linux 6.6 candidate has no `techpack/display/msm/samsung` directory and no Samsung `DISPLAY_SAMSUNG` framework. It contains the upstream-style `drivers/gpu/drm/msm` stack instead.
+- Therefore copying only this panel C file and headers into the candidate would not be a valid port; it would leave a large unresolved framework/API dependency and cannot be made bootable by a simple Kconfig toggle.
+- The already compiled `panel-samsung-s6e3fc3.c` is a separate upstream-style driver and does not match the live SW83109 panel.
+
+**Next decision gate**
+1. Audit the stock Samsung display framework's dependency closure and determine whether a minimal SW83109 port can be implemented against the candidate's DRM/MIPI-DSI APIs.
+2. Compare the live display-controller, DSI host/PHY, clocks, regulators, reset/TE GPIOs, mode timings, and panel command sequences before implementation.
+3. Keep the active display path blocked until the port compiles, DT binding is correct, and display initialization can be tested on hardware.
+
+No panel driver has been copied or adapted, no display config has been enabled, and no bootable artifact has been produced.
