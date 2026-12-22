@@ -71,12 +71,12 @@ runs:
         kcfg() { scripts/config --file "$CONFIG_FILE" "$@"; }
 
         if [[ "${KERNELSU_ENABLED:-false}" == "true" ]]; then
+          # SukiSU Nova main uses runtime Kprobes; it does not define the
+          # legacy KernelSU-Next KSU_KPROBES_HOOK / KSU_MANUAL_HOOK symbols.
           kcfg --enable CONFIG_KSU
-          case "${HOOK_TYPE:-kprobes}" in
-            kprobes)                              kcfg --enable CONFIG_KSU_KPROBES_HOOK ;;
-            scope-min-1.6|rksu|syscall|inline)    kcfg --enable CONFIG_KSU_MANUAL_HOOK ;;
-            *) die "Unsupported hook type: ${HOOK_TYPE}" ;;
-          esac
+          # Keep KPM off for the first M52 bring-up; it is optional and
+          # upstream Kconfig defaults it on.
+          kcfg --disable CONFIG_KPM
         fi
 
         kcfg --set-str LOCALVERSION ""
