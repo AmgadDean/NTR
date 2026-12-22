@@ -16,9 +16,10 @@ runs:
         rm -rf KernelSU
         run_remote_script "$KSU_SETUP_URL"
 
-        # Replace the temporary upstream integration with the selected fork.
-        rm -rf KernelSU
-        git clone --filter=blob:none --no-checkout "$KSU_REPO" KernelSU
+        # Keep the upstream-created KernelSU directory and symlink in place.
+        # Switch its Git remote to BakaSU instead of deleting/recloning the directory.
+        # This avoids the previous "Directory not empty" cleanup failure.
+        git -C KernelSU remote set-url origin "$KSU_REPO"
         if [[ "$KSU_BRANCH" =~ ^[0-9a-fA-F]{40}$ ]]; then
           # A raw commit SHA is not an advertised branch name. Fetch repository
           # refs, then resolve the requested commit from the fetched history.
