@@ -33,33 +33,6 @@ on:
         required: false
         default: "https://github.com/SukiSU-Nova/SukiSU-Nova.git"
 
-      ksu_branch:
-        description: "SukiSU Nova branch"
-        required: false
-        type: choice
-        default: "main"
-        options:
-          - main
-          - builtin
-          - custom
-
-      ksu_branch_custom:
-        description: "Custom SukiSU Nova branch"
-        required: false
-        default: ""
-
-      hook_type:
-        description: "SukiSU Nova hook type (main uses kprobes)"
-        required: false
-        type: choice
-        default: "kprobes"
-        options:
-          - kprobes
-          - scope-min-1.6
-          - rksu
-          - syscall
-          - inline
-
       lto:
         description: "Clang LTO mode (full needs the large swap and a long build)"
         required: true
@@ -103,8 +76,7 @@ env:
   SUSFS_ENABLED: ${{ github.event.inputs.SuSFS }}
   NOMOUNT_ENABLED: ${{ github.event.inputs.nomount }}
   KSU_REPO: ${{ github.event.inputs.ksu_repo }}
-  KSU_BRANCH: ${{ github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch }}
-  HOOK_TYPE: ${{ github.event.inputs.hook_type }}
+  KSU_BRANCH: main
   LTO_MODE: ${{ github.event.inputs.lto }}
   # Kernel name, OS label, clang toolchain, per-device values, DTB name and
   # every external patch/tool URL live in .github/config/nova-env.sh, which
@@ -148,11 +120,6 @@ jobs:
         if: ${{ env.NOMOUNT_ENABLED == 'true' }}
         timeout-minutes: 15
         uses: ./.github/actions/patch-nomount
-
-      - name: 🪝 Kernel hook patch
-        if: ${{ env.KERNELSU_ENABLED == 'true' && env.HOOK_TYPE != 'kprobes' }}
-        timeout-minutes: 15
-        uses: ./.github/actions/patch-hook
 
       - name: 🧱 Kernel backport patches
         if: ${{ env.KERNELSU_ENABLED == 'true' }}
