@@ -1163,3 +1163,35 @@ However, a concrete incompatibility was found in the candidate's command-mode DS
 The current candidate M52 DTS still binds `panel@0` to `samsung,s6e3hab-amb667an01`; it has reset GPIO 44, vddio L18B 1.8 V, four data lanes and the DSI endpoint. Those board resources are useful starting references, but the compatible is wrong for the active SW83109 panel and must not be treated as a completed panel binding. The R05 stock profile separately maps TE to GPIO 80; the candidate DTS panel node currently does not declare a TE GPIO. A port must reconcile the TE interrupt/pinctrl and reset polarity/timing with the live merged FDT and candidate GPIO bindings.
 
 **Updated blocker:** candidate DSI command mode and DSC plumbing exist, but the stock SW83109's two-slice-per-packet DSC requirement is not supported by the candidate's current command-mode word-count calculation. Panel port remains blocked pending a deliberate host/DSC adaptation and mode/PPS validation. No candidate DSI host code or panel DTS has been modified.
+
+
+### SW83109 BF067XMM active-panel source and mode audit (R05)
+
+The exact M52 stock R05 DTS has now been inspected at `arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts` (blob `24222e56d59f9fbd180a728e4696b112a0edcc64`). It defines `ss_dsi_panel_SW83109_BF067XMM_FHD` and a matching display label. This agrees with the uploaded live merged FDT, which selected the SW83109 panel; the unrelated S6E3HAB panel must not be used as the M52 active-panel substitute.
+
+**Panel interface and physical resources in the stock R05 overlay**
+
+- DSI command mode, 24-bit RGB888, four data lanes (lane map 0-1-2-3), virtual channel 0.
+- TE is enabled and sourced from the TE pin; DCS TE command is enabled. Update commands use DCS memory-write start `0x2c` and continue `0x3c`.
+- Reset sequence is low for 10 ms, then high for 10 ms (stock property `<0 10 1 10>`); the display node references the panel reset GPIO and TE GPIO through Samsung pinctrl states.
+- DCS backlight control, minimum level 1, maximum 486 (`0x1e6`), default 255.
+- ULPS and ESD checking are enabled in stock. ESD uses IRQ checking with separate falling/rising edge trigger definitions; this requires matching interrupt wiring and cannot be copied as a generic DRM property.
+- Stock panel metadata identifies BOE as panel vendor and SW83109 as display model. The stock source also uses Samsung-specific gamma-mode-2, LPM, VRR-based brightness, panel revision, factory-swap and Samsung self-display hooks.
+
+**Stock display modes**
+
+- 1080 x 2400 at 120 Hz: horizontal sync/back/front = 4/60/60; vertical sync/back/front = 4/20/40; DSI pixel clock property = 0x420abd00; DSC enabled, 8 bpp, 8 bpc, 540-pixel slices, 60-line slice height, two DSC encoders, DSC 1.1.
+- 1080 x 2400 at 60 Hz: horizontal sync/back/front = 84/88/80; vertical sync/back/front = 2/2/16; same stock clock and PHY timing property; DSC remains enabled with the same 8 bpp / 8 bpc and slice geometry.
+- These are stock Qualcomm MSM timing declarations. They are not yet translated into Linux 6.6 DRM display modes, and the DSI host's DSC support, lane rate, clocking and porch semantics still need validation against the candidate host driver.
+
+**Porting implication**
+
+The stock SW83109 panel implementation is not just a generic DSI command list. It expects Samsung display-driver callbacks for revision and DDI reads, brightness packet assembly, ACL, HBM, VRR/FFC, LPM and Samsung MDNIE/self-display. The initial Linux 6.6 port should be scoped to a minimal, correctly powered DRM/MIPI-DSI panel driver with exact panel identification, reset/TE resources, mode timings, DSC parameters, on/off sequences and brightness handling. Advanced Samsung-only features must remain disabled until their semantics are ported and tested. The existing stock C/header files cannot be compiled directly against the candidate because its Samsung MSM display framework is absent.
+
+**Evidence and remaining gates**
+
+- Stock R05 DTS source: `AmgadDean/m52-ost`, branch `sep-15/stock`, file above; blob SHA recorded above.
+- Panel C source SHA: `455bdd4f52ea7522caa35d9145735365d07764c3`; panel header SHA: `05bdf794811fffda017743305be6855a924fe8e1`.
+- Stock panel Kconfig selects `PANEL_SW83109_BF067XMM_FHD` only under `DISPLAY_SAMSUNG`, confirming the original dependency on Samsung's display framework.
+- No SW83109 Linux 6.6 DRM driver has been written, copied, enabled or compiled. The earlier S6E3FC3 compile is unrelated and does not count as M52 active-panel support.
+- Display readiness remains **blocked**. Do not enable the panel, generate a flashable image, or flash this branch until a minimal SW83109 driver is implemented, built, reviewed against the live FDT and tested on hardware with a verified recovery path.
