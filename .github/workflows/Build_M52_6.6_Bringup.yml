@@ -154,12 +154,15 @@ jobs:
               ready=0
             fi
           }
-          check_driver DRM_PANEL_SAMSUNG_S6E3FC3 drivers/gpu/drm/panel "M52 S6E3HAB/AMB667AN01 panel (shared FC3 driver)"
+          # This is an alternate panel compile check, not the live SW83109 panel.
+          echo "Live display: BLOCKED - SW83109_BF067XMM_FHD exact driver/binding not yet verified" | tee -a "$report"
+          check_driver DRM_PANEL_SAMSUNG_S6E3FC3 drivers/gpu/drm/panel "Alternate S6E3FC3 panel compile coverage (not selected live panel)"
           check_driver TOUCHSCREEN_STM drivers/input/sec_input/stm "Samsung STM touchscreen"
           check_driver INPUT_SEC_INPUT drivers/input/sec_input/sec_input.h "Samsung SEC input framework"
           check_driver I2C drivers/i2c "I2C core prerequisite"
           check_driver TOUCHSCREEN_SYNAPTICS drivers/input/sec_input/synaptics "Samsung Synaptics touchscreen"
-          check_driver TOUCHSCREEN_NT36XXX drivers/input/touchscreen/nt36xxx "M52 Novatek NT36xxx touchscreen"
+          # Live FDT disables Novatek; its object is optional compile coverage only.
+          echo "Live touch: Synaptics selected; STM and Novatek disabled by the exported merged FDT" | tee -a "$report"
           check_driver MFD_SM5714 drivers/mfd/sm/sm5714/sm5714_core.c "SM5714 MFD core"
           check_driver CHARGER_SM5714 drivers/battery/charger/sm5714_charger/sm5714_charger.c "SM5714 charger"
           check_driver FUELGAUGE_SM5714 drivers/battery/fuelgauge/sm5714_fuelgauge/sm5714_fuelgauge.c "SM5714 fuel gauge"
