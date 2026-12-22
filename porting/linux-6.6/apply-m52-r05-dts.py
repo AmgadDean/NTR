@@ -26,7 +26,7 @@ def replace_node_status(source, node, expected, replacement):
 # Novatek at 0x62. Keep STM at 0x49 disabled and mirror the observed active
 # controller rather than assuming unmerged overlay fragments are active.
 text = replace_node_status(text, "touchscreen@49", "okay", "disabled")
-text = replace_node_status(text, "touchscreen@4b", "disabled", "okay")
+text = replace_node_status(text, "touchscreen@4b", "okay", "okay")
 text = replace_node_status(text, "touchscreen@62", "okay", "disabled")
 board.write_text(text)
 
