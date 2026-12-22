@@ -1282,3 +1282,20 @@ Source references:
 - Stock M52 SDE `sde_encoder.c`, blob `5e146b0a83e0001be10cc44af8f1c85b5f90b469`.
 
 No DPU DSC, DSI host, panel driver or active display DTS code was changed. The SW83109 display remains blocked; build #110 is compile-only and is not approved for flashing.
+
+
+### MIPI-DSI panel-to-host DSC API check (2026-12-23)
+
+The candidate DRM MIPI-DSI API does expose a panel/bridge DSC configuration handoff: `struct mipi_dsi_device` contains `struct drm_dsc_config *dsc`, and the MSM DSI host copies that pointer into its host state when the DSI device attaches. A minimal DRM panel driver can therefore supply a standard DRM DSC configuration without adding a Samsung-only property to the generic MIPI-DSI API.
+
+The candidate host then populates its DSC rate-control fields using `drm_dsc_setup_rc_params(..., DRM_DSC_1_1_PRE_SCR)`, matching the stock SW83109's DSC 1.1 / 8 bpc / 8 bpp profile class. The host still has two unresolved constraints for this panel: its command-mode packet-count/word-count calculation explicitly assumes one slice per packet, while the active stock R05 fhd120/fhd60 modes specify two; and the generic SC7280 DPU encoder path still assumes two DSC engines/ping-pong pipelines even though the catalog exposes one DSC hard block and the stock topology asks for one.
+
+This means the generic MIPI-DSI API is not the blocker. The blockers are the concrete MSM host packetization math and the DPU's unsupported one-engine topology. The panel driver must not be written around an assumed successful attach: it should only provide the exact DSC 1.1 config after an isolated host/DPU path can pass resource reservation and packetization checks. The stock Samsung SDE code dynamically generates and transmits the PPS; the candidate Linux 6.6 path must explicitly implement/verify equivalent PPS delivery as part of the panel enable sequence rather than relying on the stock vendor command payload alone.
+
+Evidence at pinned candidate commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`:
+- `include/drm/drm_mipi_dsi.h`, blob `8bbf050fbd8e3c5f7cc68475339b04912e40fe4a`: `mipi_dsi_device.dsc` field.
+- `drivers/gpu/drm/msm/dsi/dsi_host.c`, blob `f5ac0e20665f77be43dfca82b4549af84d68b27f`: host DSC handoff, command-mode packet-count logic and DSC 1.1 RC setup.
+- `drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c`, blob `99cccde5d2216a1cf4237cb582a4fc841c6be148`: two-resource DSC preparation path.
+- Stock M52 R05 SW83109 profile, `m52xq_swa_ins_w00_r05.dts`, blob `24222e56d59f9fbd180a728e4696b112a0edcc64`: active fhd120/fhd60 modes specify DSC 1.1, 8 bpc, 8 bpp, 540x60 slices and two slices per packet.
+
+No code or active DTS binding was changed by this API audit. Display readiness remains BLOCKED; build #110 is compile-only and must not be flashed.
