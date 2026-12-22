@@ -983,3 +983,55 @@ This confirms a hybrid runtime identity: Android 16 S22-family system fingerprin
 **DTBO selection discrepancy requiring verification:** the previously inspected reference `dtbo.img` table has entry 0 = R05, entry 1 = R02, entry 2 = R01, entry 3 = R03, entry 4 = R00/default. The live cmdline says `androidboot.dtbo_idx=2`, while also reporting hardware revision 5. Do not assume this index directly selects the corresponding table entry without checking the actual installed DTBO and the running flattened device tree; if it is a direct table index, it would point to the R01 entry rather than R05. This discrepancy blocks regional/overlay claims and DTB packaging.
 
 Next evidence required: read-only dumps of the currently installed `boot`, `vendor_boot`, and `dtbo` partitions (or equivalent exact images), plus the live device-tree model/compatible. Compare those against the uploaded stock reference images before any packaging decision. No partition writes or flashing are authorized by this audit.
+
+
+### Live installed boot-chain dump audit (2026-12-22)
+
+The user supplied fresh read-only dumps named `boot.img`, `vendor_boot.img`, and `dtbo.img`. These are treated as the installed partition dumps, distinct from the earlier stock-reference images. SHA-256 values:
+
+- `boot.img`: `c2ffe023fecd7f6e5851191179382ea45967e764d48064370deaffd176c918da`
+- `vendor_boot.img`: `be0af355520d75f6939ce61d4b5019bc61d9aa05c0c20e9d5f931169acac2d3b`
+- `dtbo.img`: `bbae892fd52edef9707185ad2e10826dab3d358b0390e1238177c88496238932`
+
+**Installed boot image**
+
+- Android boot header version 3; kernel size 50,006,528 bytes; ramdisk size 722,591 bytes.
+- Embedded kernel identifies as `5.4.302-NovaKernel-android11-2-d5202b7a7-m52xq`.
+- Samsung trailer identifies build `M526BXXS4CWL2`, target `SM-M526B_SWA_INS_QKEY1`, timestamp `20231227191026`.
+- The trailer does not say EGY or SM-M526BR. It may be inherited from the base image used to package the custom kernel; it is not, by itself, proof of the active CSC. However, this differs from the user's reported M52BR EGY/OJM identity and must remain a provenance warning until compared with the original installed image or a known exact EGY package.
+
+**Installed vendor_boot**
+
+- Header version 3; page size 4096; header size 2112; vendor ramdisk size 8,387,049 bytes; DTB size 469,954 bytes.
+- The embedded base FDT identifies as `qcom,yupik` and has 3,172 nodes and 1,453 symbols.
+- The ramdisk is gzip-compressed. Its module vermagic is reported as the matching Linux 5.4.302 NovaKernel family; this is consistent with the kernel in the supplied boot image, not with the Linux 6.6 candidate.
+
+**Installed DTBO and active selection**
+
+- Qualcomm DT table is valid; table contains five overlays.
+- The model strings, in table order, identify board IDs: index 0 = 01, index 1 = 03, index 2 = 05, index 3 = 02, index 4 = 00/default.
+- The user's live cmdline reported `androidboot.dtbo_idx=2` and `androidboot.revision=5`. For this newly supplied DTBO, index 2 is explicitly the R05 overlay. This resolves the earlier apparent index/revision mismatch seen in the different reference DTBO; do not carry forward the old table-order assumption.
+- R05 overlay has 147 external fixup symbols. All 147 exist in the supplied live vendor_boot Yupik base DTB: **zero unresolved symbols**. The live Yupik base is structurally compatible with this R05 overlay at the symbol/fixup level.
+- The R05 overlay includes the M52 Novatek node (`novatek,NVT-ts`) and Synaptics node (`synaptics,synaptics_ts`). This is overlay content, not proof both drivers are active simultaneously; the overlay's selector and status fragments must be interpreted together with the final merged live FDT before changing the Linux 6.6 touch configuration.
+- The uploaded DTBO has no Samsung trailer in its inspected table/tail region, so this binary alone does not certify EGY/OJM provenance.
+
+**Critical comparison against the Linux 6.6 artifact #94**
+
+The actual #94 artifact (Actions run `50638591175`, artifact ID `17372650894`) was downloaded and inspected. Its native M52 DTB is 159,745 bytes, has 942 nodes and 627 symbols, and identifies as `samsung,m52xq`, `qcom,sm7325`, `qcom,sc7280`. Its M52 Novatek node and S6E3HAB panel node are present.
+
+The R05 overlay requires 147 external symbols:
+- Against the **live Yupik base DTB**, all 147 resolve.
+- Against the **Linux 6.6 candidate native DTB**, 131 are missing.
+
+This distinction is essential. The previous statement that the stock R05 overlay is incompatible remains true for the candidate's current native SC7280-derived DTB, but it is not true for the actual installed Yupik base DTB. The supplied live boot chain proves the stock R05 overlay was designed to apply to the Yupik base structure. Do not try to force those missing labels into the candidate native DTB with dummy aliases.
+
+**Engineering decision**
+
+The next device-tree work must compare the live Yupik base plus selected R05 overlay with the Linux 6.6 candidate's required nodes, driver bindings, clocks, regulators, GPIOs, interrupts and memory reservations. Two technically distinct routes remain:
+
+1. Preserve the Yupik base + R05 overlay DT contract and determine whether the Linux 6.6 kernel can support that full Yupik device tree and its Samsung board data. This has the closest match to the observed installed boot chain but requires a substantial SoC/DTS and driver compatibility audit.
+2. Continue with the candidate native SM7325/SC7280-derived DTB only if the bootloader/Android handoff can be deliberately changed to use it and all required M52 hardware data is migrated. This is not a drop-in replacement for the current Yupik DTBO chain.
+
+Do not generate a replacement DTBO or repack boot/vendor_boot until the chosen route is proven. The #94 artifact remains compile-only. No image was modified, repacked, or flashed.
+
+**Regional provenance remains unresolved:** the installed boot image trailer says `M526BXXS4CWL2 / SM-M526B_SWA_INS_QKEY1`, whereas the user's reported runtime bootloader and CSC identity is M526BR / EGY / OJM. The vendor_boot and DTBO dumps do not provide an EGY-specific signed provenance marker. Do not label this exact boot chain EGY-validated yet.
