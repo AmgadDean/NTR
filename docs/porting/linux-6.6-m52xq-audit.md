@@ -1248,3 +1248,37 @@ A deeper cross-check of the exact SW83109 R05 timing nodes against the stock Sam
 - Independently, the candidate DSI host currently documents `slice_per_pkt = 1` only, whereas the SW83109 stock timing requires 2. This remains a separate host packetization blocker and must be fixed or otherwise proven compatible; do not change the panel value to 1 as a shortcut.
 
 This correction supersedes any earlier wording in this audit that treated the stock SW83109 `mdss-dsc-encoders = <2>` property as the DPU's reserved DSC block count. The source-level DPU/DSI mismatch remains real, but the required stock DPU resource count is one, not two. No driver or DTS code was changed by this audit correction.
+
+
+### Build #110 compile milestone and readiness-report correction (2026-12-22)
+
+Workflow run #110 completed successfully on commit `1073973335a20f395b4943feca3eac6d15eed14a`:
+https://github.com/AmgadDean/NTR/actions/runs/51160420135
+
+- M52 R05 DTS correction step passed, including the live Synaptics node selection.
+- Enforcing configuration preparation passed.
+- The kernel `Image`, M52 DTB and modules installation completed.
+- The asserted Synaptics, battery/charging, fingerprint, MUIC-common and alternate S6E3FC3 objects were present.
+- Compile-only artifact ID: `17591639193`; SHA-256: `5e4d82197d01fa934f1068f7243d447bf728d47e4343b3c60f93527025b2fa40`.
+
+**Scope correction:** the run's previous summary wording could be read as saying a required display driver was ready. The S6E3FC3 object is only an alternate-panel compile check; it is not the active SW83109 panel. The workflow was corrected in commit `fbdc85a28740aea1cee34ae8b5c7eb74e2f73def` to report peripheral compile coverage separately and explicitly retain the SW83109 display and SM5714 MUIC blockers. This is a reporting correction, not a new display implementation.
+
+### Additional SC7280/SM7325 DPU DSC routing constraints
+
+A follow-up inspection of the pinned candidate's DPU ping-pong catalog and hardware operations adds two constraints to the previously identified one-DSC topology mismatch:
+
+- The SC7280 ping-pong sub-block definition contains only the dither sub-block. Its ping-pong instances advertise `BIT(DPU_PINGPONG_DITHER)`, not `DPU_PINGPONG_DSC`.
+- The SC7280 DPU DSC catalog entry advertises DSC revision 1.2 and native 4:2:x support, but not `DPU_DSC_OUTPUT_CTRL`. Consequently, the generic DSC block does not expose the optional ping-pong bind operation for this catalog, and the ping-pong driver does not install its optional DSC setup/enable callbacks.
+- The stock Samsung SDE encoder resource-population code also treats ping-pong DSC association as optional: it only records a ping-pong block for a DSC engine when that ping-pong block advertises the DSC feature. This supports treating the absence of a PP DSC callback as a catalog routing distinction, not by itself proof that the hardware's DSC engine is unusable.
+- The candidate Linux 6.6 DPU encoder still hard-requires two ping-pong handles and two DSC handles in `dpu_encoder_prep_dsc()`, uses the two-encoder split-panel mode, and computes the per-encoder input width as half the full compressed width. That generic path does not model the stock M52 one-DPU-DSC topology.
+
+**Decision:** do not implement a blind one-line change from two DSC blocks to one. A correct M52 path must establish the fixed DSC-to-pipeline route, the required common-mode bits, the single-engine input width/initial-line calculation, and the correct one-mixer/one-interface reservation. The stock SDE code confirms that one DSC block can be populated without a PP DSC binding, but the exact register mode and programming sequence for the M52 route still need to be derived from the matching SM7325/Samsung implementation or authoritative hardware documentation.
+
+Source references:
+- Candidate `dpu_hw_catalog.c`, blob `77d09f961d8669640e1a16506d752f4a8e7f93a4`.
+- Candidate `catalog/dpu_7_2_sc7280.h`, blob `cbaca4bf2864ac0c27dd9cc04f26b6966549be4b`.
+- Candidate `dpu_hw_pingpong.c`, blob `437d9e62a841b2421dfb0bdb78a49be8b506a798`.
+- Candidate `dpu_encoder.c`, blob `99cccde5d2216a1cf4237cb582a4fc841c6be148`.
+- Stock M52 SDE `sde_encoder.c`, blob `5e146b0a83e0001be10cc44af8f1c85b5f90b469`.
+
+No DPU DSC, DSI host, panel driver or active display DTS code was changed. The SW83109 display remains blocked; build #110 is compile-only and is not approved for flashing.
