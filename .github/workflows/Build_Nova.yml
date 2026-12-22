@@ -11,7 +11,7 @@ on:
           - m52xq
 
       kernelsu:
-        description: "Enable KernelSU?"
+        description: "Enable SukiSU Nova?"
         required: true
         type: boolean
         default: true
@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: m52xq
+        device: [m52xq]
 
     env:
       VARIANT: ${{ matrix.device }}
