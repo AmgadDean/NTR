@@ -1122,3 +1122,33 @@ The exact stock panel source has now been located in `AmgadDean/m52-ost`, branch
 3. Keep the active display path blocked until the port compiles, DT binding is correct, and display initialization can be tested on hardware.
 
 No panel driver has been copied or adapted, no display config has been enabled, and no bootable artifact has been produced.
+
+
+### SW83109 panel command and timing audit (R05 stock reference)
+
+The exact R05 stock device-tree source was inspected at:
+`AmgadDean/m52-ost/arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts`
+(blob SHA `24222e56d59f9fbd180a728e4696b112a0edcc64`). It contains the `ss_dsi_panel_SW83109_BF067XMM_FHD` profile. This is a stronger board/revision-specific reference than borrowing the similarly named S6E3HAB profile.
+
+**R05 profile facts extracted from that source**
+- Panel type: DSI command mode; 4 active data lanes; 24 bpp (RGB888); lane map 0123.
+- Active resolution: 1080 x 2400 (`0x438 x 0x960`).
+- The profile defines 120 Hz and 60 Hz timing modes. The 120 Hz mode uses H front/back/pulse values 60/60/4 and V front/back/pulse values 40/20/4; the 60 Hz mode uses 80/88/84 and 16/2/2. The panel clock property is 0x420abd00 in both profiles.
+- DSC is enabled: DSC 1.1, 8 bits/component, 8 bits/pixel, block prediction, two encoders, 540-pixel slices; slice height 60 and two slices per packet.
+- TE synchronization is enabled and uses the TE pin. Stock overlay maps panel reset to TLMM GPIO 44 and TE to GPIO 80. Panel brightness is DCS-controlled, range 1..486, default 255.
+- The R05 profile contains long panel-specific on/off and timing-switch command payloads in the DT overlay; it is not a generic DCS sleep-out/display-on sequence. It also contains panel read commands for manufacture IDs, module information, DDI ID and cell ID, plus vendor brightness/ACL/VRR/LPM commands.
+- The profile marks the panel vendor BOE and display model SW83109. The source defines panel supply entries and a `vddio` supply reference in the display-controller overlay; regulator mapping still needs to be reconciled against the merged live tree and candidate regulator providers before porting.
+
+**Driver behavior extracted from the stock C file**
+- `SW83109_BF067XMM_FHD_init()` registers Samsung-specific callbacks for panel attach, revision/module/DDI reads, brightness packet construction, gamma mode 2, ACL, VRR/HBM, LPM brightness, FFC and self-display/MDNIE.
+- The VRR callback mutates panel command payloads for 60 Hz versus 120 Hz. Brightness callbacks alter gamma values based on brightness and temperature, and ACL callbacks alter command payloads.
+- The on-post callback reads module/manufacture/DDI/MDNIE/cell/OCTA information and invokes self-display operations. These are not prerequisites for a minimal first-light DRM panel driver, but the base initialization, reset/TE behavior, DSC configuration and display-on sequence are.
+- The stock C file does not itself contain the full panel initialization sequence; the vendor DT profile supplies the command arrays. Both pieces must be interpreted together.
+
+**Linux 6.6 port implications**
+1. A first-light port must reproduce the R05 command-mode link, exact reset timing, TE behavior, DSC PPS/encoder parameters, 120 Hz/60 Hz mode timings, and the matching panel command sequence using the candidate DSI host/DSC interfaces. A plain `mipi_dsi_dcs_exit_sleep_mode()` plus `display_on()` is not a substitute for the stock vendor sequence.
+2. Do not transplant Samsung's 313 KB MDNIE tuning header or self-display feature into the initial driver. Keep MDNIE, HBM fingerprint coordination, VRR switching, LPM and self-display out of scope until a stable base mode is working.
+3. The stock R05 reset/TE GPIO numbers are SoC TLMM identifiers in the vendor overlay, not automatically portable Linux GPIO numbers. Resolve them through the native candidate DTS and GPIO controller before using them.
+4. The candidate's compiled S6E3FC3/S6E3HAB panel driver remains unrelated to this active panel and must not be used as a fallback binding.
+
+**Status:** the R05 mode/command profile and stock feature hooks are now inventoried, but no Linux 6.6 DRM adaptation has been written or compiled. The active panel remains a hard bring-up blocker. Next implementation work should inspect the candidate DSI host's DSC and command-mode capabilities and compare the R05 panel supply/host topology to the live merged FDT. No panel code or DTS binding has been changed.
