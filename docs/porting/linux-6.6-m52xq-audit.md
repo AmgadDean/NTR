@@ -1134,7 +1134,7 @@ The exact R05 stock device-tree source was inspected at:
 - Panel type: DSI command mode; 4 active data lanes; 24 bpp (RGB888); lane map 0123.
 - Active resolution: 1080 x 2400 (`0x438 x 0x960`).
 - The profile defines 120 Hz and 60 Hz timing modes. The 120 Hz mode uses H front/back/pulse values 60/60/4 and V front/back/pulse values 40/20/4; the 60 Hz mode uses 80/88/84 and 16/2/2. The panel clock property is 0x420abd00 in both profiles.
-- DSC is enabled: DSC 1.1, 8 bits/component, 8 bits/pixel, block prediction, two encoders, 540-pixel slices; slice height 60 and two slices per packet.
+- DSC is enabled: DSC 1.1, 8 bits/component, 8 bits/pixel, block prediction, 540-pixel slices, 60-line slice height and two slices per packet. The panel node also has `qcom,mdss-dsc-encoders = <2>`, but each timing's `qcom,display-topology = <1 1 1>` requests one DPU DSC block; these properties must not be conflated.
 - TE synchronization is enabled and uses the TE pin. Stock overlay maps panel reset to TLMM GPIO 44 and TE to GPIO 80. Panel brightness is DCS-controlled, range 1..486, default 255.
 - The R05 profile contains long panel-specific on/off and timing-switch command payloads in the DT overlay; it is not a generic DCS sleep-out/display-on sequence. It also contains panel read commands for manufacture IDs, module information, DDI ID and cell ID, plus vendor brightness/ACL/VRR/LPM commands.
 - The profile marks the panel vendor BOE and display model SW83109. The source defines panel supply entries and a `vddio` supply reference in the display-controller overlay; regulator mapping still needs to be reconciled against the merged live tree and candidate regulator providers before porting.
@@ -1205,7 +1205,7 @@ A source-level review of the pinned candidate's `drivers/gpu/drm/msm/dsi/dsi_hos
 - The command-mode compression registers are programmed as DCS long-write packets.
 - The host checks that picture width and height are exact multiples of configured DSC slice width and height.
 - For the stock M52 SW83109 geometry, 1080 / 540 = 2 slices and 2400 / 60 = 40 slice rows, so the basic geometry passes the host's divisibility constraints.
-- The host currently documents/supports `slice_per_pkt = 1`; the stock M52 panel declares two DSC encoders and two slices per line. This appears consistent with one slice per packet, but encoder topology, DSC PPS generation, slice chunk size, panel-side DSC enable commands and DPU configuration still require an end-to-end match.
+- The host currently supports `slice_per_pkt = 1`; the stock M52 panel declares `slice_per_pkt = 2` and has two 540-pixel slices across the 1080-pixel line. Its `qcom,display-topology = <1 1 1>` requests one DPU DSC block, despite a separate `qcom,mdss-dsc-encoders = <2>` property. The packetization mismatch remains unresolved, and PPS generation, slice chunk size, panel-side DSC enable commands and DPU configuration still require an end-to-end match.
 
 **Decision:** Linux 6.6's MSM DSI host has promising command-mode DSC machinery, so replacing the whole host is not immediately necessary. This is not yet proof that the SM7325 DPU/DSI combination can drive this panel with the stock DSC 1.1 profile. Before writing the panel driver, audit the candidate DPU DSC encoder path, the exact stock DSC parameters/PPS, and the candidate's panel-to-host DSC configuration API. Keep display readiness blocked until that chain is compiled and tested.
 
@@ -1224,7 +1224,7 @@ The DPU side of the active SW83109 DSC path has now been audited at the pinned L
 
 **Impact for M52 SW83109**
 
-The stock R05 panel profile declares two DSC encoders, 540-pixel slices and 8 bpp / 8 bpc. The candidate SM7325 DPU catalog exposes only one hard DSC slice encoder, while its current DRM encoder topology insists on two. Thus the present candidate DPU path cannot reserve its required DSC resources for this panel: this is a concrete display bring-up blocker, not merely an unverified panel-command concern.
+The stock R05 timing nodes use `qcom,display-topology = <1 1 1>` (one layer mixer, one DPU DSC block, one interface), while also carrying a separate `qcom,mdss-dsc-encoders = <2>` panel property. The stock `dsi_panel_get_max_res_count()` parser derives the DPU DSC reservation count from the second `display-topology` cell; it does not read `mdss-dsc-encoders`. The candidate SM7325 catalog's single DSC block therefore matches the stock topology, but the candidate Linux 6.6 DPU encoder code unconditionally requests two DSC blocks for any DSC mode. Resource reservation consequently fails on missing `DSC_1`. This is a concrete DPU software-topology blocker, not evidence that the silicon lacks the single DSC block the stock topology uses.
 
 Do not work around this by changing the stock panel's encoder count, disabling DSC, binding the unrelated S6E3FC3 panel, or silently altering slice geometry. Those would change the hardware contract and could produce a blank display or unstable DPU programming.
 
@@ -1236,3 +1236,15 @@ Do not work around this by changing the stock panel's encoder count, disabling D
 4. Keep SW83109 display readiness blocked until the DPU and DSI paths are reconciled and the panel is tested on hardware.
 
 No DPU code, panel driver, or active display DTS binding was changed in this audit. Build #110 remains compile-only; its successful compile does not exercise DPU DSC resource allocation at runtime.
+
+### Correction: SW83109 DSC topology cross-check against stock SDE parser (2026-12-22)
+
+A deeper cross-check of the exact SW83109 R05 timing nodes against the stock Samsung/Qualcomm SDE parser resolves an ambiguity in the panel metadata:
+
+- Both SW83109 timing nodes use `qcom,display-topology = <1 1 1>`. In the stock SDE topology parser (`techpack/display/msm/dsi/dsi_panel.c:dsi_panel_get_max_res_count()`), the second cell is used as the DSC resource count when compression mode is DSC. Thus the stock DPU topology requests **one** DSC block, one layer mixer and one interface.
+- The same panel node also carries `qcom,mdss-dsc-encoders = <2>`, but the inspected stock `dsi_panel.c` parser does not read that property when determining DPU resource counts. Do not interpret that field alone as proof that the DPU reserves two hardware DSC blocks.
+- The SW83109 timing itself specifies DSC 1.1, 8 bpc, 8 bpp, slice width 540, slice height 60, and `qcom,mdss-dsc-slice-per-pkt = <2>`. The 1080-pixel line therefore contains two slices, sent two per packet.
+- The candidate SC7280/SM7325 DPU catalog's single DSC block is consistent with the stock topology's one-block request. The mismatch is in the candidate Linux 6.6 DPU software: its generic DSC topology path hardcodes two DSC blocks and its preparation routine expects two DSC/ping-pong handles. It must be adapted and validated for the stock one-block topology before panel enablement.
+- Independently, the candidate DSI host currently documents `slice_per_pkt = 1` only, whereas the SW83109 stock timing requires 2. This remains a separate host packetization blocker and must be fixed or otherwise proven compatible; do not change the panel value to 1 as a shortcut.
+
+This correction supersedes any earlier wording in this audit that treated the stock SW83109 `mdss-dsc-encoders = <2>` property as the DPU's reserved DSC block count. The source-level DPU/DSI mismatch remains real, but the required stock DPU resource count is one, not two. No driver or DTS code was changed by this audit correction.
