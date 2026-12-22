@@ -22,17 +22,12 @@ def replace_node_status(source, node, expected, replacement):
         raise SystemExit(f"Expected exactly one {node} status={expected}")
     return updated
 
-# R05 stock DTBO selects Novatek NVT-ts; do not register the two alternate
-# controllers on the same I2C bus/IRQ in this board configuration.
+# The exported merged live FDT selects Synaptics at 0x4b and disables
+# Novatek at 0x62. Keep STM at 0x49 disabled and mirror the observed active
+# controller rather than assuming unmerged overlay fragments are active.
 text = replace_node_status(text, "touchscreen@49", "okay", "disabled")
-text = replace_node_status(text, "touchscreen@4b", "okay", "disabled")
-
-# The audited Novatek driver requests IRQ_TYPE_EDGE_RISING itself, and the
-# stock M52 R05 overlay uses the same trigger. Keep the native DT consistent.
-pattern = r'(touchscreen@62\s*\{.*?interrupts = <81 )IRQ_TYPE_LEVEL_LOW(>;)'
-text, count = re.subn(pattern, r'\g<1>IRQ_TYPE_EDGE_RISING\2', text, count=1, flags=re.S)
-if count != 1:
-    raise SystemExit("Expected exactly one Novatek GPIO81 level-low interrupt")
+text = replace_node_status(text, "touchscreen@4b", "disabled", "okay")
+text = replace_node_status(text, "touchscreen@62", "okay", "disabled")
 board.write_text(text)
 
 # The candidate driver allocates its state with devm_kzalloc(). Its remove
@@ -52,4 +47,4 @@ if "androidboot.selinux=permissive" in common.read_text() or "enforcing=0" in co
     raise SystemExit("Permissive SELinux bootargs remain")
 if "kfree(ts);" in touch.read_text():
     raise SystemExit("devm-managed touchscreen state is still manually freed")
-print("Applied M52 R05 corrections: enforcing SELinux, Novatek-only touch, rising-edge IRQ, devm-safe remove")
+print("Applied M52 R05 corrections: enforcing SELinux, live-matched Synaptics touch, STM/Novatek disabled, devm-safe remove")
