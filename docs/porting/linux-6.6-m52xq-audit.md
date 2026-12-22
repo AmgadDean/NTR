@@ -1035,3 +1035,22 @@ The next device-tree work must compare the live Yupik base plus selected R05 ove
 Do not generate a replacement DTBO or repack boot/vendor_boot until the chosen route is proven. The #94 artifact remains compile-only. No image was modified, repacked, or flashed.
 
 **Regional provenance remains unresolved:** the installed boot image trailer says `M526BXXS4CWL2 / SM-M526B_SWA_INS_QKEY1`, whereas the user's reported runtime bootloader and CSC identity is M526BR / EGY / OJM. The vendor_boot and DTBO dumps do not provide an EGY-specific signed provenance marker. Do not label this exact boot chain EGY-validated yet.
+
+
+### Linux 6.6 candidate versus live Yupik SoC contract (2026-12-22)
+
+A source-level check was made after the live boot-chain dump showed that the active vendor_boot base DTB is `qcom,yupik`.
+
+Candidate source observations (pinned repository `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6`, branch `wip-dev`):
+- `arch/arm64/boot/dts/qcom/sm7325.dtsi` includes `sc7280.dtsi` and declares the root compatible as `qcom,sm7325`, `qcom,sc7280`.
+- The candidate QCOM DTS Makefile does not list a Yupik base DTB target.
+- `arch/arm64/boot/dts/qcom/yupik.dtsi` is absent at the pinned branch path.
+- The compiled M52 native DTB root is `samsung,m52xq`, `qcom,sm7325`, `qcom,sc7280`, while the installed vendor_boot base root is `qcom,yupik`.
+
+The live Yupik base has 3,172 nodes and 1,453 symbols, and it resolves all 147 R05 overlay external fixups. The candidate native M52 DTB has 942 nodes and 627 symbols and cannot accept that overlay. This is not only a missing-label issue: the two trees expose different SoC-level compatible namespaces and hardware topology.
+
+**Required before selecting route 1 (reuse Yupik base + R05 overlay):** audit every live Yupik compatible against the pinned 6.6 driver's OF match tables, clock/reset providers, pinctrl, interconnect, regulators, PMIC, UFS, display, GPU, audio, USB, thermal, camera, and reserved-memory consumers. A compatible name or a successful DTB parse is not proof that the 6.6 kernel has a matching provider. In particular, do not assume that including `sc7280.dtsi` supplies Samsung Yupik-specific providers.
+
+**Required before selecting route 2 (native SM7325/SC7280-derived M52 DTB):** prove the bootloader handoff can consume that native tree, and migrate/validate all required M52 board-specific nodes and memory reservations without relying on the stock Yupik overlay.
+
+No source code or workflow was changed by this source-level check. No boot package or DTBO was generated. The candidate remains compile-only and not approved for flashing.
