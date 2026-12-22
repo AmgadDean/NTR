@@ -23,6 +23,29 @@ runs:
         # available in this Samsung Linux 5.4 tree. mm.h provides the
         # required page-table declarations on this kernel generation.
         python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); s=p.read_text(); needle="#include <linux/pgtable.h>\n"; n=s.count(needle); assert n == 1, f"Expected exactly one {needle.strip()} in {p}, found {n}"; p.write_text(s.replace(needle, "", 1)); print(f"Applied Linux 5.4 compatibility adjustment: {p}")' KernelSU/kernel/feature/sucompat.c
+        # Linux 5.4 exposes only fsnotify_ops.handle_event(). Newer
+        # SukiSU Nova uses handle_inode_event(), added in later kernels.
+        # Adapt this observer callback to the legacy 5.4 signature; it only
+        # consumes the event mask and filename, so the behavior is preserved.
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("KernelSU/kernel/manager/pkg_observer.c")
+        s = p.read_text()
+        old = """static int ksu_handle_inode_event(struct fsnotify_mark *mark, u32 mask, struct inode *inode, struct inode *dir,
+                                          const struct qstr *file_name, u32 cookie)"""
+        new = """static int ksu_handle_event(struct fsnotify_group *group, struct inode *inode,
+                                    u32 mask, const void *data, int data_type,
+                                    const struct qstr *file_name, u32 cookie,
+                                    struct fsnotify_iter_info *iter_info)"""
+        assert s.count(old) == 1, "Unexpected SukiSU pkg_observer callback signature"
+        s = s.replace(old, new, 1)
+        assert s.count(".handle_inode_event = ksu_handle_inode_event") == 1, "Unexpected fsnotify ops initializer"
+        s = s.replace(".handle_inode_event = ksu_handle_inode_event",
+                      ".handle_event = ksu_handle_event", 1)
+        p.write_text(s)
+        print("Applied Linux 5.4 fsnotify callback compatibility patch")
+        PY
+
 
         # Wire the cloned tree into the kernel build, idempotently.
         ln -sfn ../KernelSU/kernel drivers/kernelsu
