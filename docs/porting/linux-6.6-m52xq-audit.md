@@ -1054,3 +1054,40 @@ The live Yupik base has 3,172 nodes and 1,453 symbols, and it resolves all 147 R
 **Required before selecting route 2 (native SM7325/SC7280-derived M52 DTB):** prove the bootloader handoff can consume that native tree, and migrate/validate all required M52 board-specific nodes and memory reservations without relying on the stock Yupik overlay.
 
 No source code or workflow was changed by this source-level check. No boot package or DTBO was generated. The candidate remains compile-only and not approved for flashing.
+
+
+### Exported merged running device tree inspection (2026-12-22)
+
+The user supplied `running-live.dtb`, exported from the running device's merged device tree. The file is a valid FDT v17 blob, 737,783 bytes, SHA-256 `766cb62b8da031daa390599c17ef2c4500aa7057b331fdc99d5b6e660fc37cde`. It parses into 3,882 nodes.
+
+**Live root and board selection**
+- Root model: `Samsung M52XQ PROJECT (board-id,05)`.
+- Root compatible: `qcom,yupik-idp`, `qcom,yupik`, `qcom,idp`.
+- `qcom,board-id = <0x22 0x5>`.
+- `/chosen` bootargs include `androidboot.dtbo_idx=2`, `androidboot.revision=5`, `androidboot.sales_code=EGY`, `androidboot.carrierid=MID`, `androidboot.em.model=SM-M526BR`, and `androidboot.bootloader=M526BRXXU4CXD1`.
+- This confirms the exported merged tree is for M52XQ board revision R05 and carries the user's EGY/M526BR boot identity. It does not independently prove the boot image trailer's regional provenance.
+
+**Critical active touchscreen correction**
+- `/soc/i2c@a94000/touchscreen@4b` is `compatible = "synaptics,synaptics_ts"`, `reg = <0x4b>`, `status = "ok"`.
+- The active node includes Samsung SEC touch properties and firmware names `tsp_synaptics/s3908_m52xq_sdc.bin` and `tsp_synaptics/s3908_m52xq_boe.bin`.
+- `/soc/i2c@a94000/novatek@62` is `compatible = "novatek,NVT-ts"`, `reg = <0x62>`, but `status = "disabled"`.
+- The STM node at 0x49 is not active in the exported tree.
+- Therefore the prior Linux 6.6 script's "disable Synaptics / enable Novatek" assumption is contradicted by the actual merged live FDT. Do not bind or enable the Novatek driver as the active touchscreen on the basis of the R05 overlay fragment alone. The build DTS correction has been changed to keep Synaptics enabled and STM/Novatek disabled, matching the observed merged tree. The NT36xxx object may remain an isolated compile test, but it is not active touch support.
+
+**Critical active display correction**
+- `/soc/qcom,dsi-display-primary` points to `ss_dsi_panel_SW83109_BF067XMM_FHD` as `qcom,dsi-default-panel`.
+- The selected panel label is `ss_dsi_panel_SW83109_BF067XMM_FHD`, panel type `dsi_cmd_mode`.
+- The candidate's previously compile-checked `panel-samsung-s6e3fc3.c` / S6E3HAB AMB667AN01 path is not the selected panel identified by the live tree. Compile success for that different panel is not M52 live-display support.
+- A candidate source search for `SW83109 BF067XMM` returned no exact driver match. Treat the active display path as blocked until the exact panel driver and its power/DSI/TE/reset integration are identified and audited.
+
+**Other live board evidence**
+- SM5714 MFD node `siliconmitus,sm5714mfd` at I2C address 0x49 is enabled.
+- SM5714 USB-PD node is enabled.
+- Samsung SEC battery node is enabled and references the SM5714 charger/fuel-gauge names.
+- The live tree contains the Yupik UFS host/PHY and extensive thermal zones. These observations identify live nodes only; they do not prove Linux 6.6 provider/API compatibility or safe charging/thermal operation.
+
+**Build-gate consequence**
+- The DTS script and workflow now mirror the observed active Synaptics node and keep STM/Novatek disabled.
+- The readiness report no longer treats NT36xxx compile coverage as active touch support.
+- The workflow labels S6E3FC3 as alternate-panel compile coverage and explicitly reports the active SW83109 display path as unverified.
+- This is an evidence-driven correction. No image was packaged or flashed. Linux 6.6 remains compile-only and not approved for device flashing.
