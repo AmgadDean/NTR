@@ -154,9 +154,10 @@ jobs:
               ready=0
             fi
           }
-          # This is an alternate panel compile check, not the live SW83109 panel.
-          echo "Live display: BLOCKED - SW83109_BF067XMM_FHD exact driver/binding not yet verified" | tee -a "$report"
-          check_driver DRM_PANEL_SAMSUNG_S6E3FC3 drivers/gpu/drm/panel "Alternate S6E3FC3 panel compile coverage (not selected live panel)"
+          # The S6E3FC3 object is alternate-panel compile coverage only.
+          # It must never be counted as the live SW83109 display driver.
+          echo "Live display: BLOCKED - SW83109_BF067XMM_FHD driver/binding not implemented" | tee -a "$report"
+          echo "Alternate panel: S6E3FC3 compile coverage only; not M52 live-panel readiness" | tee -a "$report"
           check_driver TOUCHSCREEN_STM drivers/input/sec_input/stm "Samsung STM touchscreen"
           check_driver INPUT_SEC_INPUT drivers/input/sec_input/sec_input.h "Samsung SEC input framework"
           check_driver I2C drivers/i2c "I2C core prerequisite"
@@ -175,12 +176,18 @@ jobs:
             echo "SM5714 MUIC: unresolved - no MUIC_SM5714 Kconfig/driver implementation in candidate tree" | tee -a "$report"
           fi
           if [ "$ready" -eq 1 ]; then
-            echo "M52_REQUIRED_DRIVERS_READY=true" >> "$GITHUB_OUTPUT"
-            echo "M52 driver readiness: required display, touch, battery/charging and fingerprint drivers detected" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "M52_REQUIRED_DRIVERS_READY=false" >> "$GITHUB_OUTPUT"
+            echo "M52_PERIPHERAL_COMPILE_COVERAGE=true" >> "$GITHUB_OUTPUT"
             {
-              echo "M52 driver readiness: BLOCKED"
+              echo "M52 peripheral compile coverage: PASS"
+              echo "Live SW83109 display: BLOCKED - no matching Linux 6.6 panel driver/binding yet."
+              echo "SM5714 MUIC: unresolved - stock provider dependency chain is not ported."
+              echo "Compile-only success does not establish runtime operation or One UI compatibility."
+              cat "$report"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "M52_PERIPHERAL_COMPILE_COVERAGE=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "M52 peripheral compile coverage: BLOCKED"
               echo "Compile-only success does not establish runtime operation or One UI compatibility."
               cat "$report"
             } >> "$GITHUB_STEP_SUMMARY"
