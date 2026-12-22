@@ -1,4 +1,4 @@
-name: 🔥 NovaKernel Kernel Build
+name: 🔥 SukiSU Nova — M52 Linux 5.4 Build
 
 on:
   workflow_dispatch:
@@ -8,16 +8,13 @@ on:
         required: true
         type: choice
         options:
-          - all
-          - a73xq
-          - a52sxq
           - m52xq
 
       kernelsu:
         description: "Enable KernelSU?"
         required: true
         type: boolean
-        default: false
+        default: true
 
       SuSFS:
         description: "Enable SuSFS?"
@@ -32,32 +29,27 @@ on:
         default: false
 
       ksu_repo:
-        description: "KernelSU-Next repository"
+        description: "SukiSU Nova repository"
         required: false
-        default: "https://github.com/KernelSU-Next/KernelSU-Next.git"
+        default: "https://github.com/SukiSU-Nova/SukiSU-Nova.git"
 
       ksu_branch:
-        description: "KernelSU-Next branch"
+        description: "SukiSU Nova branch"
         required: false
         type: choice
-        default: "dev"
+        default: "main"
         options:
-          - dev
-          - legacy
           - main
-          - next
-          - susfs-main
-          - susfs-next
-          - legacy-susfs-v2
+          - builtin
           - custom
 
       ksu_branch_custom:
-        description: "Custom KernelSU branch"
+        description: "Custom SukiSU Nova branch"
         required: false
         default: ""
 
       hook_type:
-        description: "KernelSU hook type"
+        description: "SukiSU Nova hook type (main uses kprobes)"
         required: false
         type: choice
         default: "kprobes"
@@ -125,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ github.event.inputs.variant == 'all' && fromJSON('["a73xq","a52sxq","m52xq"]') || fromJSON(format('["{0}"]', github.event.inputs.variant)) }}
+        device: m52xq
 
     env:
       VARIANT: ${{ matrix.device }}
