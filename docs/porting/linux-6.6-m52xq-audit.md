@@ -1208,3 +1208,31 @@ A source-level review of the pinned candidate's `drivers/gpu/drm/msm/dsi/dsi_hos
 - The host currently documents/supports `slice_per_pkt = 1`; the stock M52 panel declares two DSC encoders and two slices per line. This appears consistent with one slice per packet, but encoder topology, DSC PPS generation, slice chunk size, panel-side DSC enable commands and DPU configuration still require an end-to-end match.
 
 **Decision:** Linux 6.6's MSM DSI host has promising command-mode DSC machinery, so replacing the whole host is not immediately necessary. This is not yet proof that the SM7325 DPU/DSI combination can drive this panel with the stock DSC 1.1 profile. Before writing the panel driver, audit the candidate DPU DSC encoder path, the exact stock DSC parameters/PPS, and the candidate's panel-to-host DSC configuration API. Keep display readiness blocked until that chain is compiled and tested.
+
+### Candidate SM7325 DPU DSC resource mismatch (2026-12-22)
+
+The DPU side of the active SW83109 DSC path has now been audited at the pinned Linux 6.6 source commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`.
+
+**Confirmed candidate hardware catalog and code path**
+
+- `dpu_kms.c` maps both `qcom,sc7280-dpu` and `qcom,sm7325-dpu` to `dpu_sc7280_cfg`.
+- `catalog/dpu_7_2_sc7280.h` explicitly comments that SC7280 has only one DSC hard slice encoder and declares only `DSC_0` in `sc7280_dsc[]` (DCE 0_0, DSC hardware revision 1.2).
+- The generic DPU encoder topology code in `dpu_encoder_get_topology()` unconditionally requests `topology.num_dsc = 2` whenever a DRM DSC config is present; it also reserves two layer mixers and one interface.
+- `dpu_rm.c::_dpu_rm_reserve_dsc()` iterates over the requested DSC resources and returns `-EIO` when a requested catalog block is absent. With the SC7280/SM7325 catalog, the second requested block (`DSC_1`) is absent.
+- `dpu_encoder_prep_dsc()` is explicitly written for the two-mixer/two-encoder topology and requires both DSC and ping-pong handles before programming either pipe.
+- The DSI host accepts only 8 bpc and configures rate-control parameters using `DRM_DSC_1_1_PRE_SCR`; this is broadly aligned with the stock panel's 8 bpc / DSC 1.1 profile, but does not resolve the DPU resource mismatch.
+
+**Impact for M52 SW83109**
+
+The stock R05 panel profile declares two DSC encoders, 540-pixel slices and 8 bpp / 8 bpc. The candidate SM7325 DPU catalog exposes only one hard DSC slice encoder, while its current DRM encoder topology insists on two. Thus the present candidate DPU path cannot reserve its required DSC resources for this panel: this is a concrete display bring-up blocker, not merely an unverified panel-command concern.
+
+Do not work around this by changing the stock panel's encoder count, disabling DSC, binding the unrelated S6E3FC3 panel, or silently altering slice geometry. Those would change the hardware contract and could produce a blank display or unstable DPU programming.
+
+**Required next investigation**
+
+1. Verify the actual M52 SM7325 DPU hardware's DSC engine topology from authoritative Qualcomm/Samsung hardware descriptions or the matching stock display driver and register programming. Distinguish panel-side DSC encoder count from SoC DPU hard-slice encoder count.
+2. Determine whether the hardware can drive the stock two-slice stream with one DPU DSC engine, and whether the Linux 6.6 DPU encoder/CTL/PP topology can safely support a one-DSC path. The current code cannot be assumed to do so.
+3. Only after proving the hardware topology, implement an isolated DPU topology change and add a compile/configuration test that verifies DSC resource reservation and programming for the M52 mode.
+4. Keep SW83109 display readiness blocked until the DPU and DSI paths are reconciled and the panel is tested on hardware.
+
+No DPU code, panel driver, or active display DTS binding was changed in this audit. Build #110 remains compile-only; its successful compile does not exercise DPU DSC resource allocation at runtime.
