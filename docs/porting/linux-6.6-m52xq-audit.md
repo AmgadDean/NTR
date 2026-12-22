@@ -1195,3 +1195,16 @@ The stock SW83109 panel implementation is not just a generic DSI command list. I
 - Stock panel Kconfig selects `PANEL_SW83109_BF067XMM_FHD` only under `DISPLAY_SAMSUNG`, confirming the original dependency on Samsung's display framework.
 - No SW83109 Linux 6.6 DRM driver has been written, copied, enabled or compiled. The earlier S6E3FC3 compile is unrelated and does not count as M52 active-panel support.
 - Display readiness remains **blocked**. Do not enable the panel, generate a flashable image, or flash this branch until a minimal SW83109 driver is implemented, built, reviewed against the live FDT and tested on hardware with a verified recovery path.
+
+
+### Candidate Linux 6.6 DSI host: command-mode DSC capability check
+
+A source-level review of the pinned candidate's `drivers/gpu/drm/msm/dsi/dsi_host.c` found a real command-mode DSC path, not merely video-mode compression:
+
+- The host's timing setup calls `dsi_update_dsc_timing(..., true)` for command mode and configures the command stream using the DSC slice chunk size.
+- The command-mode compression registers are programmed as DCS long-write packets.
+- The host checks that picture width and height are exact multiples of configured DSC slice width and height.
+- For the stock M52 SW83109 geometry, 1080 / 540 = 2 slices and 2400 / 60 = 40 slice rows, so the basic geometry passes the host's divisibility constraints.
+- The host currently documents/supports `slice_per_pkt = 1`; the stock M52 panel declares two DSC encoders and two slices per line. This appears consistent with one slice per packet, but encoder topology, DSC PPS generation, slice chunk size, panel-side DSC enable commands and DPU configuration still require an end-to-end match.
+
+**Decision:** Linux 6.6's MSM DSI host has promising command-mode DSC machinery, so replacing the whole host is not immediately necessary. This is not yet proof that the SM7325 DPU/DSI combination can drive this panel with the stock DSC 1.1 profile. Before writing the panel driver, audit the candidate DPU DSC encoder path, the exact stock DSC parameters/PPS, and the candidate's panel-to-host DSC configuration API. Keep display readiness blocked until that chain is compiled and tested.
