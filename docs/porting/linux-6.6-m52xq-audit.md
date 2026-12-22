@@ -1299,3 +1299,40 @@ Evidence at pinned candidate commit `b678a42d44e2d575b7fab550ba3d8bd04092c61f`:
 - Stock M52 R05 SW83109 profile, `m52xq_swa_ins_w00_r05.dts`, blob `24222e56d59f9fbd180a728e4696b112a0edcc64`: active fhd120/fhd60 modes specify DSC 1.1, 8 bpc, 8 bpp, 540x60 slices and two slices per packet.
 
 No code or active DTS binding was changed by this API audit. Display readiness remains BLOCKED; build #110 is compile-only and must not be flashed.
+
+
+### Stock Samsung SDE single-DSC execution path audit (2026-12-23)
+
+The matching M52 stock SDE source now provides stronger evidence for the intended one-engine topology than the catalog/parser cross-check alone.
+
+**Stock resource population (techpack/display/msm/sde/sde_encoder.c)**
+- The stock virtual encoder enumerates all DSC blocks actually reserved for the display and stores them in sde_enc->hw_dsc[]. It does not require a fixed count of two.
+- For each DSC block, it separately looks up a ping-pong block associated with that DSC ID. The association is optional: hw_dsc_pp[i] is set only if the ping-pong block advertises the DSC feature; otherwise it remains NULL.
+- The ordinary display ping-pong resource (hw_pp[]) is still collected independently and is required by the DSC setup routine.
+
+**Stock DSC setup (techpack/display/msm/sde/sde_encoder_dce.c)**
+- _dce_dsc_setup_helper() obtains num_dsc, num_intf and num_lm from the selected display topology.
+- With the M52 stock topology <1 1 1>, the setup is the one-DSC / one-interface case: num_dsc = 1, num_intf = 1, num_lm = 1.
+- The stock code therefore keeps the full ROI width for the DSC picture (dsc_pic_width = roi->w), does not set split-panel or multiplex mode, and calls sde_dsc_populate_dsc_private_params() for the full interface input width.
+- It calculates initial lines using the full configured slice count. The active 1080-pixel M52 mode has two 540-pixel slices, so this path is not a one-slice-only configuration.
+- _dce_dsc_setup_single() configures hw_dsc[0] against the ordinary hw_pp[0]. The extra DSC-specific ping-pong hook (hw_dsc_pp[0]) is optional and invoked only when present. The DPU control interface is updated with the single DSC block ID.
+
+**What this establishes / does not establish**
+- The M52 stock software contract is concretely one DPU DSC engine processing the full-width picture with two soft slices; it does not use a two-DSC split-panel or DSC-merge topology for this mode.
+- This supports implementing a one-engine candidate DPU path with full 1080-pixel input, two 540-pixel slices, no split-panel/multiplex mode, one normal ping-pong and one interface.
+- It does not prove that candidate Linux 6.6's generic DPU implementation can be changed safely by merely reducing resource counts. The exact candidate dpu_encoder_prep_dsc() and dpu_rm path still need a guarded single-engine implementation and compile/configuration checks against the catalog.
+- The optional stock DSC-to-ping-pong association is not a license to invent a candidate hardware route. Preserve the candidate catalog's actual feature flags and use the ordinary PP route unless candidate register/CTL code proves otherwise.
+
+**DSI host packetization cross-check**
+- The stock dsi_panel_parse_dsc_params() explicitly accepts slice_per_pkt values 1 or 2, stores the value, computes the full picture's slice_count, then populates DSC config/private parameters. This confirms the M52 value of 2 is a supported stock mode.
+- Candidate Linux 6.6 dsi_update_dsc_timing() currently sets bytes_per_pkt = slice_chunk_size and pkt_per_line = slice_count, with a source comment explicitly limiting support to one slice per packet. The stock panel's two-slices-per-packet requirement is therefore still unsupported in the candidate host.
+- Do not apply a guessed arithmetic-only patch: verify the command-mode register field encodings, packet word count, end-of-line byte count and transfer-time calculations together against the stock DSI implementation and candidate register definitions.
+
+Source references:
+- Stock sde_encoder.c, blob 5e146b0a83e0001be10cc44af8f1c85b5f90b469.
+- Stock sde_encoder_dce.c, blob a094c62019c016e8afcdd158436c346e279da1ed.
+- Stock dsi_panel.c, parser dsi_panel_parse_dsc_params() and dsi_panel_get_max_res_count().
+- Candidate dsi_host.c, blob f5ac0e20665f77be43dfca82b4549af84d68b27f.
+- Candidate catalog/dpu_7_2_sc7280.h, blob cbaca4bf2864ac0c27dd9cc04f26b6966549be4b.
+
+No driver, DTS or panel code was changed in this audit. Display readiness remains BLOCKED; successful compile-only workflow #115 does not exercise DSC runtime programming and is not approved for flashing.
