@@ -94,8 +94,7 @@ runs:
         # Reconcile dependencies and verify the effective SUSFS setting.
         kmake olddefconfig
         if [[ "${KERNELSU_ENABLED:-false}" == "true" && "${SUSFS_ENABLED:-false}" != "true" ]]; then
-          if grep -q '^CONFIG_KSU_SUSFS=y
- "$CONFIG_FILE"; then
+          if grep -qx 'CONFIG_KSU_SUSFS=y' "$CONFIG_FILE"; then
             log_error "CONFIG_KSU_SUSFS remained enabled although SUSFS integration is disabled"
             exit 1
           fi
