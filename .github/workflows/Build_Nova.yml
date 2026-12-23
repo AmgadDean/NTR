@@ -5,6 +5,7 @@ on:
     branches:
       - upgrade/susfs-v2.4.0-m52-5.4
       - upgrade/bakasu-latest-m52-5.4
+      - BAKASU26
   workflow_dispatch:
     inputs:
       variant:
