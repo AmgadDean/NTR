@@ -78,12 +78,18 @@ runs:
           # upstream Kconfig defaults it on.
           kcfg --disable CONFIG_KPM
 
-          # SukiSU Nova's bundled SUSFS Kconfig defaults CONFIG_KSU_SUSFS=y.
-          # When the workflow's separate SUSFS integration is disabled, turn
-          # this option off as well; otherwise kernel_includes.h requires
-          # linux/susfs.h even though the SUSFS kernel patch was not applied.
-          if [[ "${SUSFS_ENABLED:-false}" != "true" ]]; then
+          # SUSFS is a separate kernel-side integration. Enable its KSU
+          # options only after the SUSFS patch action has added fs/susfs.c,
+          # headers, inline hooks and the uname hook.
+          if [[ "${SUSFS_ENABLED:-false}" == "true" ]]; then
+            kcfg --enable CONFIG_KSU_SUSFS
+            kcfg --enable CONFIG_KSU_SUSFS_SPOOF_UNAME
+            log_info "SUSFS enabled: CONFIG_KSU_SUSFS=y"
+          else
+            # SukiSU's bundled Kconfig defaults SUSFS to y, but the kernel
+            # SUSFS sources are intentionally absent in a SUSFS-off build.
             kcfg --disable CONFIG_KSU_SUSFS
+            kcfg --disable CONFIG_KSU_SUSFS_SPOOF_UNAME
             log_info "SUSFS disabled: CONFIG_KSU_SUSFS=n"
           fi
         fi
@@ -93,10 +99,22 @@ runs:
 
         # Reconcile dependencies and verify the effective SUSFS setting.
         kmake olddefconfig
-        if [[ "${KERNELSU_ENABLED:-false}" == "true" && "${SUSFS_ENABLED:-false}" != "true" ]]; then
-          if grep -qx 'CONFIG_KSU_SUSFS=y' "$CONFIG_FILE"; then
-            log_error "CONFIG_KSU_SUSFS remained enabled although SUSFS integration is disabled"
-            exit 1
+        if [[ "${KERNELSU_ENABLED:-false}" == "true" ]]; then
+          if [[ "${SUSFS_ENABLED:-false}" == "true" ]]; then
+            grep -qx 'CONFIG_KSU_SUSFS=y' "$CONFIG_FILE" || {
+              log_error "SUSFS integration requested but CONFIG_KSU_SUSFS is not enabled"
+              exit 1
+            }
+            grep -qx 'CONFIG_KSU_SUSFS_SPOOF_UNAME=y' "$CONFIG_FILE" || {
+              log_error "SUSFS uname support requested but its Kconfig option is not enabled"
+              exit 1
+            }
+            require_files fs/susfs.c include/linux/susfs.h
+          else
+            if grep -qx 'CONFIG_KSU_SUSFS=y' "$CONFIG_FILE"; then
+              log_error "CONFIG_KSU_SUSFS remained enabled although SUSFS integration is disabled"
+              exit 1
+            fi
           fi
         fi
 
