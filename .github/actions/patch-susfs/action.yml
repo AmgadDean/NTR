@@ -18,6 +18,21 @@ runs:
         git apply --exclude=kernel/sys.c "$patch_file"
         rm -f "$patch_file"
 
+        # The previous v2.3.0 patch did not provide the API required by the
+        # pinned SukiSU Nova revision. Fail here if the 5.4 patch is incomplete.
+        for symbol in susfs_parse_priority_app_strings susfs_set_priority_uid_filter \
+                      susfs_add_sus_avd_allowed_by_type susfs_add_sus_type; do
+          if ! grep -Rqs "$symbol" fs/susfs.c include/linux/susfs.h; then
+            log_error "SUSFS patch is missing required API: $symbol"
+            exit 1
+          fi
+        done
+        if ! grep -Rqs "CMD_SUSFS_SET_PRIORITY_UID_FILTER" KernelSU/kernel; then
+          log_error "SukiSU Nova source is missing the SUSFS priority UID command"
+          exit 1
+        fi
+        log_ok "Verified SUSFS 5.4 API compatibility with pinned SukiSU Nova"
+
         python3 - <<'PY'
         from pathlib import Path
 
