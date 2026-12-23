@@ -59,7 +59,7 @@ runs:
             while pos < len(lines) and lines[pos].startswith("\\ No newline"):
                 body.append(lines[pos])
                 pos += 1
-            return match, body, pos
+            return header, match, body, pos
 
         sections = re.split(r"(?=^diff --git )", source, flags=re.M)
         output = []
@@ -79,7 +79,7 @@ runs:
                     i += 1
                     continue
 
-                header, body, next_index = parse_hunk(lines, i, file_match.group(1))
+                header_line, header, body, next_index = parse_hunk(lines, i, file_match.group(1))
                 include_index = next(
                     (k for k, line in enumerate(body)
                      if line == "+#include <linux/susfs_def.h>\n"),
@@ -100,7 +100,7 @@ runs:
                     )
                     removed = True
 
-                result.append(header)
+                result.append(header_line)
                 result.extend(body)
                 i = next_index
 
