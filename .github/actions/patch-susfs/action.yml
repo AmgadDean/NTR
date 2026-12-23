@@ -74,6 +74,7 @@ runs:
             result = []
             i = 0
             removed = False
+            new_line_offset = 0
             while i < len(lines):
                 if not lines[i].startswith("@@"):
                     result.append(lines[i])
@@ -121,7 +122,14 @@ runs:
                     i = next_index
                     continue
 
-                result.append(lines[i])
+                if new_line_offset:
+                    adjusted_start = int(header.group(3)) + new_line_offset
+                    result.append(
+                        f"@@ -{header.group(1)},{int(header.group(2) or 1)} "
+                        f"+{adjusted_start},{int(header.group(4) or 1)} @@{header.group(5)}\\n"
+                    )
+                else:
+                    result.append(lines[i])
                 result.extend(body)
                 i = next_index
 
