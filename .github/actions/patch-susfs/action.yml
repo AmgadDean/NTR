@@ -109,8 +109,9 @@ runs:
                             f"+{adjusted_new_start},{int(header.group(4) or 1)} @@{header.group(5)}\n"
                         )
                     else:
-                        result.append(header_line)
+                        header = header_line
 
+                result.append(header)
                 result.extend(body)
                 i = next_index
 
