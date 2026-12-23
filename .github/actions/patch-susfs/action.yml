@@ -31,7 +31,7 @@ runs:
         sections = re.split(r"(?=^diff --git )", source, flags=re.M)
         output = []
         for section in sections:
-            match = re.match(r"diff --git a/(\S+) b/(\S+)", section)
+            match = re.match(r"diff --git a/(\\S+) b/(\\S+)", section)
             if not match or match.group(1) not in targets:
                 output.append(section)
                 continue
@@ -45,13 +45,32 @@ runs:
                     while j < len(lines) and not lines[j].startswith("@@"):
                         j += 1
                     hunk = lines[i:j]
-                    additions = [x for x in hunk if x.startswith("+") and not x.startswith("+++")]
-                    deletions = [x for x in hunk if x.startswith("-") and not x.startswith("---")]
-                    if (not removed and additions == ["+#include <linux/susfs_def.h>\n"]
-                            and not deletions):
+                    include_index = next(
+                        (k for k, line in enumerate(hunk)
+                         if line == "+#include <linux/susfs_def.h>\\n"),
+                        None,
+                    )
+                    if not removed and include_index is not None:
+                        if include_index == 0 or include_index + 1 >= len(hunk):
+                            raise SystemExit(f"Malformed SUSFS include hunk in {match.group(1)}")
+                        before, after = hunk[include_index - 1], hunk[include_index + 1]
+                        if not (before.startswith("+#if") and after.startswith("+#endif")):
+                            raise SystemExit(f"Unexpected SUSFS include guard in {match.group(1)}")
+                        del hunk[include_index - 1:include_index + 2]
+
+                        header_match = re.match(r"@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@(.*)", hunk[0])
+                        if not header_match:
+                            raise SystemExit(f"Malformed hunk header in {match.group(1)}")
+                        old_count = sum(line.startswith(" ") or (line.startswith("-") and not line.startswith("---")) for line in hunk[1:])
+                        new_count = sum(line.startswith(" ") or (line.startswith("+") and not line.startswith("+++")) for line in hunk[1:])
+                        hunk[0] = (
+                            f"@@ -{header_match.group(1)},{old_count} "
+                            f"+{header_match.group(2)},{new_count} @@{header_match.group(3)}\\n"
+                        )
                         removed = True
-                        i = j
-                        continue
+                    result.extend(hunk)
+                    i = j
+                    continue
                 result.append(lines[i])
                 i += 1
             if not removed:
@@ -72,21 +91,21 @@ runs:
         from pathlib import Path
 
         anchors = {
-            "fs/namei.c": '#include "internal.h"',
-            "fs/namespace.c": '#include "pnode.h"',
-            "fs/proc/base.c": '#include "internal.h"',
-            "fs/proc/fd.c": '#include "../mount.h"',
-            "fs/proc/task_mmu.c": '#include "internal.h"',
-            "mm/memory.c": '#include "internal.h"',
+            "fs/namei.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS"),
+            "fs/namespace.c": ('#include "pnode.h"', "CONFIG_KSU_SUSFS"),
+            "fs/proc/base.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)"),
+            "fs/proc/fd.c": ('#include "../mount.h"', "CONFIG_KSU_SUSFS"),
+            "fs/proc/task_mmu.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)"),
+            "mm/memory.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS_SUS_MAP"),
         }
-        header = "#ifdef CONFIG_KSU_SUSFS\\n#include <linux/susfs_def.h>\\n#endif // #ifdef CONFIG_KSU_SUSFS"
-        for filename, anchor in anchors.items():
+        for filename, (anchor, condition) in anchors.items():
             path = Path(filename)
             source = path.read_text()
-            if header not in source:
+            if "#include <linux/susfs_def.h>" not in source:
                 if source.count(anchor) != 1:
                     raise SystemExit(f"Cannot uniquely locate include boundary in {filename}")
-                source = source.replace(anchor, header + "\n" + anchor, 1)
+                block = f"#if {condition}\\n#include <linux/susfs_def.h>\\n#endif\\n"
+                source = source.replace(anchor, block + anchor, 1)
                 path.write_text(source)
         print("Relocated SUSFS header includes for Samsung M52 source layout.")
         PY
