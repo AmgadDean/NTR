@@ -58,7 +58,7 @@ runs:
             lines = s.splitlines(keepends=True)
             first_include = next((i for i, line in enumerate(lines) if line.startswith("#include ")), None)
             assert first_include is not None, "Could not locate allowlist.c include block"
-            lines.insert(first_include + 1, include + "\\n")
+            lines.insert(first_include + 1, include + "\n")
             s = "".join(lines)
         assert s.count("TWA_RESUME") == 1, "Unexpected task_work flag usage"
         s = s.replace("TWA_RESUME", "true", 1)
