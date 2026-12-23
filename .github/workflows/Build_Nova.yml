@@ -44,7 +44,7 @@ on:
         description: "BakaSU ref (custom defaults to latest upstream main commit)"
         required: false
         type: choice
-        default: "custom"
+        default: "main"
         options:
           - main
           - dev
@@ -110,7 +110,7 @@ env:
   SUSFS_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.SuSFS }}
   NOMOUNT_ENABLED: ${{ github.event_name == 'push' && 'true' || github.event.inputs.nomount }}
   KSU_REPO: ${{ github.event_name == 'push' && 'https://github.com/Baka-SU/BakaSU.git' || github.event.inputs.ksu_repo }}
-  KSU_BRANCH: ${{ github.event_name == 'push' && 'v1.0.0' || (github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch) }}
+  KSU_BRANCH: ${{ github.event_name == 'push' && '4ccbfff022d30158990098e915066f10dc273534' || (github.event.inputs.ksu_branch == 'custom' && github.event.inputs.ksu_branch_custom || github.event.inputs.ksu_branch) }}
   HOOK_TYPE: ${{ github.event_name == 'push' && 'inline' || github.event.inputs.hook_type }}
   LTO_MODE: ${{ github.event_name == 'push' && 'default' || github.event.inputs.lto }}
 
