@@ -1442,3 +1442,40 @@ The stock resource manager adds an important routing constraint to the single-en
 3. Only then implement the one-engine DPU topology and reservation path, retaining generic multi-engine behavior for other platforms.
 
 No production driver code changed in this resource-manager audit.
+
+
+### Stock Yupik SDE base-catalog extraction (2026-12-23)
+
+The Samsung source checkout is available at `AmgadDean/m52-ost`, branch `sep-15/stock`. I inspected the Yupik display catalog DTS and the matching Samsung SDE catalog parser. This is the first concrete extraction of the stock Yupik *base* resource map, but it must not be mislabeled as the effective M52 R05 overlay.
+
+**Base DTS resource values**
+- `arch/arm64/boot/dts/vendor/qcom/display/yupik-sde-common.dtsi`, blob `e44b556dac4a562dd19c296df0ec4c3cf4f360b7`, defines four ping-pong blocks in catalog order:
+  - `PP_0`: offset `0x6a000`
+  - `PP_1`: offset `0x6b000`
+  - `PP_2`: offset `0x6c000`
+  - `PP_3`: offset `0x6d000`
+  - All four have `qcom,sde-pp-slave = 0`; block size is `0xd4`.
+- The same base node defines one DSC resource:
+  - DSC offset `0x81000`, block size `0x10`, hardware revision `dsc_1_2`.
+  - Encoder sub-block offset `0x100`, length `0x100`.
+  - DSC control sub-block offset `0xf00`, length `0x10`.
+  - Native 4:2:2 support is set; maximum DSC line width is `2048`.
+- `arch/arm64/boot/dts/vendor/qcom/yupik-idp.dtsi` includes `display/yupik-sde-display-idp.dtsi`, which in turn includes the common Yupik display node. The generic IDP DTS/overlay advertises board ID `<34 0>`; it is not the live M52 R05 board ID `<34 5>`.
+
+**What the stock parser actually does**
+- `techpack/display/msm/sde/sde_hw_catalog.c`, blob `1f66db5eb433c7eaf553043f49ccada44577ec83`, parses `qcom,sde-pp-off` into `pingpong_count` entries and assigns IDs sequentially from `PINGPONG_0`; it parses `qcom,sde-dsc-off` into `dsc_count` entries and assigns IDs sequentially from `DSC_0`.
+- The PP property table contains PP offsets, size, TE/TE2, slave, dither, and merge-3D data; the DSC property table separately contains DSC base/size/revision/encoder/control/capability data. The generic Yupik base DTS does not provide a per-PP DSC offset array.
+- The DSC parser therefore establishes one catalog DSC block in this base configuration. The ping-pong parser only creates its legacy per-PP DSC sub-block when the hardware major revision is below 7; the Yupik runtime hardware version and the M52 R05 overlay must be checked before drawing conclusions from that conditional path.
+- The stock resource manager's parity rule remains decisive for the reserved pair: with only `DSC_0`, the selected PP ID must be even. From the four base catalog IDs, PP0 and PP2 satisfy parity; PP1 and PP3 do not.
+
+**Porting conclusion**
+- This generic Yupik base configuration is consistent with a one-DSC resource and gives a concrete candidate set of even ping-pongs. It still does **not** identify which PP is selected for the M52 panel at runtime, nor prove that M52 R05 retains these exact values after DTBO overlays.
+- The R05 live FDT previously inspected identifies the board as M52XQ board ID `<34 5>`; the checked-in generic Yupik IDP overlay is board ID `<34 0>`. I will not treat those as interchangeable.
+- Next, extract the effective `qcom,sde-*` properties from the actual merged R05 live FDT (or its matching R05 overlay source), resolve the selected LM-to-PP mapping and SDE hardware version, then compare against the candidate SC7280 DPU catalog. Only then choose PP0 versus PP2 and implement the one-DSC reservation path.
+
+**Source references**
+- Stock Yupik base DTS: `AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/vendor/qcom/display/yupik-sde-common.dtsi`, blob `e44b556dac4a562dd19c296df0ec4c3cf4f360b7`.
+- Stock catalog parser: `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/sde/sde_hw_catalog.c`, blob `1f66db5eb433c7eaf553043f49ccada44577ec83`.
+- Stock Yupik IDP include chain: `yupik-idp.dtsi` -> `yupik-sde-display-idp.dtsi` -> `yupik-sde-display.dtsi` -> `yupik-sde-display-common.dtsi` / `yupik-sde-common.dtsi`.
+
+No production driver code, catalog, or DTS was changed in this extraction.
