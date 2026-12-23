@@ -37,7 +37,7 @@ make_zip_name() {
   local zip_prefix="$KERNEL_NAME"
   [[ "$VARIANT" != "m52xq" ]] || zip_prefix="M52AGD"
 
-  ZIP_NAME="${zip_prefix}_${OS}_${VARIANT}_${kernel_version}_${BUILD_TYPE}${KSU_VERSION_SUFFIX}_${build_date}.zip"
+  ZIP_NAME="${zip_prefix}_${OS}_BAKASU26_${build_date}.zip"
   ZIP_PATH="$PACKAGE_BASE/$ZIP_NAME"
   export ZIP_NAME ZIP_PATH KERNEL_VERSION="$kernel_version" BUILD_DATE="$build_date"
 }
