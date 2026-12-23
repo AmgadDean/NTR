@@ -31,6 +31,19 @@ runs:
 
         : "${TG_BOT_TOKEN:?Missing repository secret TG_BOT_TOKEN}"
         : "${TG_CHAT_ID:?Missing repository secret TG_CHAT_ID}"
+
+        # GitHub secrets are sometimes pasted with a trailing newline or spaces.
+        TG_BOT_TOKEN="$(printf '%s' "$TG_BOT_TOKEN" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+        TG_CHAT_ID="$(printf '%s' "$TG_CHAT_ID" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+
+        # Telegram bot tokens have the form <numeric-id>:<token>.
+        if [[ ! "$TG_BOT_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]]; then
+          die "TG_BOT_TOKEN is malformed. Re-copy the token from @BotFather into the TG_BOT_TOKEN repository secret (do not include 'bot' or quotes)."
+        fi
+        if [[ ! "$TG_CHAT_ID" =~ ^(-?[0-9]+|@[A-Za-z0-9_]+)$ ]]; then
+          die "TG_CHAT_ID is malformed. Use the numeric group/channel ID (including the leading - for groups) or @channelusername."
+        fi
+
         require_vars ZIP_PATH ZIP_NAME KERNEL_NAME OS VARIANT
 
         COMMIT_LINK="https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
@@ -75,7 +88,7 @@ runs:
 
         log_info "Uploading $ZIP_NAME to Telegram..."
         RESPONSE_FILE="$(mktemp)"
-        HTTP_CODE="$(curl --no-progress-meter -X POST \
+        HTTP_CODE="$(curl --fail-with-body --silent --show-error --no-progress-meter -X POST \
           "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
           -F "chat_id=${TG_CHAT_ID}" \
           -F "document=@${ZIP_PATH};filename=${ZIP_NAME}" \
