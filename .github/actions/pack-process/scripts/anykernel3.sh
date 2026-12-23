@@ -25,7 +25,7 @@ if [[ -d "$KSU_DIR/.git" ]]; then
 fi
 
 SUSFS_VERSION="disabled"
-SUSFS_HEADER="$GITHUB_WORKSPACE/KernelSU/kernel/include/linux/susfs.h"
+SUSFS_HEADER="$GITHUB_WORKSPACE/include/linux/susfs.h"
 if [[ -f "$SUSFS_HEADER" ]]; then
   detected_susfs="$(sed -nE 's/^[[:space:]]*#define[[:space:]]+SUSFS_VERSION[[:space:]]+"([^"]+)".*/\1/p' "$SUSFS_HEADER" | head -n1)"
   [[ -z "$detected_susfs" ]] || SUSFS_VERSION="$detected_susfs"
