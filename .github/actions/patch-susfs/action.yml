@@ -48,7 +48,7 @@ runs:
                     old_seen += 1
                 elif line.startswith("+") and not line.startswith("+++"):
                     new_seen += 1
-                elif line.startswith("\\\\"):
+                elif line.startswith("\\\"):
                     pass
                 else:
                     raise SystemExit(f"Unexpected line inside SUSFS hunk in {filename}: {line.rstrip()}")
@@ -56,7 +56,7 @@ runs:
                 pos += 1
             if old_seen != old_expected or new_seen != new_expected:
                 raise SystemExit(f"Truncated SUSFS hunk in {filename}")
-            while pos < len(lines) and lines[pos].startswith("\\\\ No newline"):
+            while pos < len(lines) and lines[pos].startswith("\\\ No newline"):
                 body.append(lines[pos])
                 pos += 1
             return match, body, pos
@@ -114,7 +114,7 @@ runs:
                 raise SystemExit(f"Expected SUSFS header hunk not found in {filename}")
             output.append("".join(result))
 
-                Path(sys.argv[2]).write_text("".join(output))
+        Path(sys.argv[2]).write_text("".join(output))
         PY
 
         log_info "Checking SUSFS functional hunks against the Samsung M52 5.4 source"
