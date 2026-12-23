@@ -79,7 +79,7 @@ runs:
             "fs/proc/task_mmu.c": '#include "internal.h"',
             "mm/memory.c": '#include "internal.h"',
         }
-        header = "#include <linux/susfs_def.h>"
+        header = "#ifdef CONFIG_KSU_SUSFS\\n#include <linux/susfs_def.h>\\n#endif // #ifdef CONFIG_KSU_SUSFS"
         for filename, anchor in anchors.items():
             path = Path(filename)
             source = path.read_text()
