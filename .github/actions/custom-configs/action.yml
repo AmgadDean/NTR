@@ -77,9 +77,28 @@ runs:
           # Keep KPM off for the first M52 bring-up; it is optional and
           # upstream Kconfig defaults it on.
           kcfg --disable CONFIG_KPM
+
+          # SukiSU Nova's bundled SUSFS Kconfig defaults CONFIG_KSU_SUSFS=y.
+          # When the workflow's separate SUSFS integration is disabled, turn
+          # this option off as well; otherwise kernel_includes.h requires
+          # linux/susfs.h even though the SUSFS kernel patch was not applied.
+          if [[ "${SUSFS_ENABLED:-false}" != "true" ]]; then
+            kcfg --disable CONFIG_KSU_SUSFS
+            log_info "SUSFS disabled: CONFIG_KSU_SUSFS=n"
+          fi
         fi
 
         kcfg --set-str LOCALVERSION ""
         kcfg --disable LOCALVERSION_AUTO
+
+        # Reconcile dependencies and verify the effective SUSFS setting.
+        kmake olddefconfig
+        if [[ "${KERNELSU_ENABLED:-false}" == "true" && "${SUSFS_ENABLED:-false}" != "true" ]]; then
+          if grep -q '^CONFIG_KSU_SUSFS=y
+ "$CONFIG_FILE"; then
+            log_error "CONFIG_KSU_SUSFS remained enabled although SUSFS integration is disabled"
+            exit 1
+          fi
+        fi
 
         log_ok "Final kernel configuration prepared"
