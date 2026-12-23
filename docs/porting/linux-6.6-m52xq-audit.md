@@ -1382,3 +1382,38 @@ The generic DPU encoder path is not compatible with that catalog for a DSC-enabl
 Stock Samsung SDE resource population is more flexible at the collection layer: it iterates up to `MAX_CHANNELS_PER_ENC`, stores each DSC block that was actually reserved, and independently associates a DSC ping-pong block when the ping-pong advertises `SDE_PINGPONG_DSC`. That alone does not prove the stock M52 uses one DSC engine for its two slices; it only shows the stock resource population does not hardcode exactly two entries in this function.
 
 **Implementation decision:** do not patch only `dpu_encoder_prep_dsc()`. The reservation topology, merge predicate, DSC pipe configuration, disable/cleanup path, and ping-pong association all need a consistent single-engine path. The safe M52 target is one LM / one interface / one DSC engine with full 1080-pixel picture width and two 540-pixel slices, but the exact hardware programming mode still needs corroboration from stock DSC setup code before implementation. No DPU source code or catalog was modified in this audit.
+
+
+### Stock Samsung SDE DSC setup: single-engine path clarified (2026-12-23)
+
+A deeper read of the stock Samsung SDE implementation now confirms that its DSC setup is topology-driven and has a genuine single-DSC path. This narrows the Linux 6.6 port substantially.
+
+**Stock implementation evidence**
+- `techpack/display/msm/sde/sde_encoder_dce.c`, blob `a094c62019c016e8afcdd158436c346e279da1ed`, function `_dce_dsc_setup_helper()`:
+  - Reads `num_lm`, `num_comp_enc` (DSC count), and `num_intf` from the selected resource-manager topology.
+  - Sets `dsc_merge` only when `num_dsc > num_intf` and half-panel partial update is not active.
+  - Uses the full ROI width as the DSC picture width when `num_dsc <= 2`; only configurations with more than two DSC engines halve the picture width for paired operation.
+  - Enables `DSC_MODE_SPLIT_PANEL` only when `num_dsc > 1` and not in half-panel partial update.
+  - Enables `DSC_MODE_MULTIPLEX` only when the topology actually requires DSC merge.
+  - Iterates exactly `num_dsc` times through `_dce_dsc_setup_single()`. With one DSC engine, this is one configuration pass using the full picture width; no two-engine split or multiplex is forced.
+- `_dce_dsc_setup_single()` selects `hw_dsc[index]`, the associated ping-pong and ping-pong DSC block, configures the DSC, binds it to the selected ping-pong, and updates the CTL interface DSC configuration/flush bit.
+- `_dce_dsc_pipe_cfg()` performs both enable and disable/cleanup operations for the selected DSC and its ping-pong association.
+- `_dce_dsc_update_pic_dim()` validates that picture dimensions are multiples of slice dimensions before storing the picture width/height.
+- Stock `sde_encoder.c`, blob `5e146b0a83e0001be10cc44af8f1c85b5f90b469`, dynamically collects the DSC blocks actually reserved and associates a DSC-capable ping-pong block for each one.
+
+**Implication for M52**
+- The earlier single-engine target hypothesis is now consistent with a real stock Samsung SDE algorithm: one LM / one interface / one DSC engine can process a full-width 1080-pixel picture containing two 540-pixel slices, without setting split-panel or multiplex mode, provided the M52 resource-manager topology and hardware capabilities confirm those counts.
+- This does not yet prove the stock M52 runtime topology values or the exact SC7280/SM7325 ping-pong-to-DSC resource association. Those must be read from the M52 stock catalog/resource topology before porting.
+- It also does not resolve DSI command-mode two-slices-per-packet programming; that remains a separate host-controller blocker.
+
+**Candidate Linux 6.6 implementation requirements**
+1. Replace the hardcoded two-DSC topology assumptions with topology/resource-count-aware logic, preserving the existing two-engine split/merge path for platforms that need it.
+2. Add a one-engine path equivalent to stock: full picture width, no split-panel/multiplex flags, one DSC config, one ping-pong association, and matching CTL flush/disable handling.
+3. Validate the actual SC7280/SM7325 catalog topology and DSC-to-ping-pong association before enabling this path for M52.
+4. Keep partial-update behavior disabled initially unless its single-engine ROI and ICH-reset semantics are separately validated.
+
+**Source references**
+- Stock `sde_encoder_dce.c`, blob `a094c62019c016e8afcdd158436c346e279da1ed`, functions `_dce_dsc_setup_helper()`, `_dce_dsc_setup_single()`, `_dce_dsc_pipe_cfg()`, and `_dce_dsc_update_pic_dim()`.
+- Stock `sde_encoder.c`, blob `5e146b0a83e0001be10cc44af8f1c85b5f90b469`, function `_sde_encoder_virt_populate_hw_res()`.
+
+No production driver code was changed in this audit. This resolves the architectural question of whether one DSC engine can be configured by stock SDE without split/merge, but does not yet make the candidate display pipeline boot-ready.
