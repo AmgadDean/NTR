@@ -31,7 +31,7 @@ on:
       ksu_repo:
         description: "SukiSU Nova repository"
         required: false
-        default: "https://github.com/SukiSU-Nova/SukiSU-Nova.git"
+        default: "https://github.com/KirinNova/SukiSU-Nova.git"
 
       lto:
         description: "Clang LTO mode (full needs the large swap and a long build)"
@@ -76,7 +76,7 @@ env:
   SUSFS_ENABLED: ${{ github.event.inputs.SuSFS }}
   NOMOUNT_ENABLED: ${{ github.event.inputs.nomount }}
   KSU_REPO: ${{ github.event.inputs.ksu_repo }}
-  KSU_BRANCH: main
+  KSU_BRANCH: 05401eb6ed9bc98f0363ba75e5b65495cfd765ae
   LTO_MODE: ${{ github.event.inputs.lto }}
   # Kernel name, OS label, clang toolchain, per-device values, DTB name and
   # every external patch/tool URL live in .github/config/nova-env.sh, which
