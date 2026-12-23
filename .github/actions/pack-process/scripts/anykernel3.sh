@@ -33,7 +33,7 @@ fi
 
 BANNER_DEVICE="${VARIANT:-m52xq}"
 BANNER_VERSION="${KERNEL_VERSION:-unknown}"
-BANNER_BUILD_TIME="$(TZ= Africa/Cairo date '+%Y-%m-%d %H:%M:%S %Z')"
+BANNER_BUILD_TIME="$(TZ=Africa/Cairo date '+%Y-%m-%d %H:%M:%S %Z')"
 
 cat > "$AK3_DIR/banner" <<BANNER_EOF
 ==============================================
