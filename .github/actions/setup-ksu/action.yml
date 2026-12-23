@@ -1,5 +1,5 @@
 name: SukiSU Nova integration
-description: Integrate the official SukiSU Nova kernel tree for non-GKI Linux 5.4.
+description: Integrate a pinned Linux 5.4-compatible SukiSU Nova fork for the M52.
 runs:
   using: composite
   steps:
@@ -50,7 +50,8 @@ runs:
             print("Applied legacy Linux 5.4 fsnotify callback")
         else:
             assert ".handle_event =" in s, "No Linux 5.4 fsnotify handler found"
-            print("SukiSU source already has Linux 5.4 fsnotify compatibility")        PY
+            print("SukiSU source already has Linux 5.4 fsnotify compatibility")
+        PY
 
         # Linux 5.4 task_work_add() takes a boolean notify argument rather
         # than the newer TWA_RESUME enum. Also include the header that
