@@ -86,7 +86,7 @@ runs:
             if header not in source:
                 if source.count(anchor) != 1:
                     raise SystemExit(f"Cannot uniquely locate include boundary in {filename}")
-                source = source.replace(anchor, header + "\\n" + anchor, 1)
+                source = source.replace(anchor, header + "\n" + anchor, 1)
                 path.write_text(source)
         print("Relocated SUSFS header includes for Samsung M52 source layout.")
         PY
