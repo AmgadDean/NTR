@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/common.sh"
 
-require_vars PACKAGE_BASE ZIP_PATH KERNEL_NAME AK3_BANNER_URL DEVICE_BOOTLOADER
+require_vars PACKAGE_BASE ZIP_PATH KERNEL_NAME DEVICE_BOOTLOADER OS VARIANT
 
 ZIP_DIR="$PACKAGE_BASE/.zip-staging"
 IMG_DIR="$ZIP_DIR/images"
@@ -13,7 +13,46 @@ META_DIR="$ZIP_DIR/META-INF/com/google/android"
 rm -rf "$ZIP_DIR"
 mkdir -p "$IMG_DIR" "$META_DIR"
 
-fetch "$AK3_BANNER_URL" "$ZIP_DIR/banner" 120
+# Generate the installer banner locally for both GKI and AnyKernel3 packages.
+KSU_DIR="$GITHUB_WORKSPACE/KernelSU"
+BAKASU_VERSION="unknown"
+if [[ -d "$KSU_DIR/.git" ]]; then
+  BAKASU_VERSION="$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || git -C "$KSU_DIR" rev-parse --short HEAD)"
+fi
+
+SUSFS_VERSION="disabled"
+SUSFS_HEADER="$GITHUB_WORKSPACE/include/linux/susfs.h"
+if [[ -f "$SUSFS_HEADER" ]]; then
+  detected_susfs="$(sed -nE 's/^[[:space:]]*#define[[:space:]]+SUSFS_VERSION[[:space:]]+"([^"]+)".*/\1/p' "$SUSFS_HEADER" | head -n1)"
+  [[ -z "$detected_susfs" ]] || SUSFS_VERSION="$detected_susfs"
+fi
+
+BANNER_DEVICE="${VARIANT:-m52xq}"
+BANNER_VERSION="${KERNEL_VERSION:-unknown}"
+BANNER_BUILD_TIME="$(TZ=Africa/Cairo date '+%Y-%m-%d %H:%M:%S %Z')"
+
+cat > "$ZIP_DIR/banner" <<BANNER_EOF
+==============================================
+                  M52AGD
+           BAKASU KERNEL INSTALLER
+==============================================
+
+        Samsung Galaxy M52 ($BANNER_DEVICE)
+           ${OS:-OneUI} | Linux 5.4
+
+----------------------------------------------
+        BakaSU       : $BAKASU_VERSION
+        SUSFS        : $SUSFS_VERSION
+----------------------------------------------
+
+        Kernel       : $BANNER_VERSION
+        Build Date   : ${BANNER_BUILD_TIME% *}
+        Build Time   : ${BANNER_BUILD_TIME#* }
+==============================================
+
+            Installing kernel...
+==============================================
+BANNER_EOF
 for image in boot dtbo vendor_boot; do
   require_files "$PACKAGE_BASE/$image.img"
   cp "$PACKAGE_BASE/$image.img" "$IMG_DIR/$image.img"
@@ -109,4 +148,4 @@ chmod +x "$META_DIR/update-binary"
 )
 rm -rf "$ZIP_DIR"
 
-log_ok "GKI package created"
+log_ok "GKI package created with M52AGD BakaSU/SuSFS installer banner"
