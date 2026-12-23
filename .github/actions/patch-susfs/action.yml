@@ -31,7 +31,7 @@ runs:
 
         def parse_hunk(lines, start, filename):
             header = lines[start]
-            match = re.match(r"@@ -(\d+)(?:,(\d+))? \\+(\d+)(?:,(\d+))? @@(.*)", header)
+            match = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)", header)
             if not match:
                 raise SystemExit(f"Malformed hunk header in {filename}: {header.rstrip()}")
             old_expected = int(match.group(2) or 1)
