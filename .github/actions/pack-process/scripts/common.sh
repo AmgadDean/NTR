@@ -7,18 +7,27 @@ resolve_ksu_version_suffix() {
   KSU_VERSION_SUFFIX=""
   [[ "$BUILD_TYPE" == "KSU" ]] || return 0
 
-  local cmd_file="$OUT_DIR/drivers/kernelsu/.ksu.o.cmd"
-  local version
+  local cmd_file version
+  cmd_file="$OUT_DIR/drivers/kernelsu/.ksu.o.cmd"
 
+  # Some kernel build layouts place the command file under a slightly
+  # different output subdirectory. Search the output tree before giving up.
   if [[ ! -f "$cmd_file" ]]; then
-    log_warn "KernelSU build metadata not found ($cmd_file); the package name gets no version suffix"
+    cmd_file="$(find "$OUT_DIR" -type f -name '.ksu.o.cmd' -print -quit 2>/dev/null || true)"
+  fi
+
+  if [[ -z "$cmd_file" || ! -f "$cmd_file" ]]; then
+    log_warn "KernelSU build metadata (.ksu.o.cmd) was not generated; keeping the stable ZIP name without a KSU version suffix"
     return 0
   fi
 
-  if version="$(grep -oP -- '-DKSU_VERSION=\\K[0-9]+' "$cmd_file" | sed -n 1p)" && [[ -n "$version" ]]; then
+  # PCRE's \K resets the reported match start; only capture the numeric
+  # value following the KSU_VERSION define.
+  if version="$(grep -oP -- '-DKSU_VERSION=\K[0-9]+' "$cmd_file" | sed -n '1p')" && [[ -n "$version" ]]; then
     KSU_VERSION_SUFFIX="-$version"
+    log_info "Detected KernelSU version suffix: $KSU_VERSION_SUFFIX"
   else
-    log_warn "KSU_VERSION not found in $cmd_file; the package name gets no version suffix"
+    log_warn "KSU_VERSION define not found in $cmd_file; keeping the stable ZIP name"
   fi
 }
 
@@ -37,6 +46,8 @@ make_zip_name() {
   local zip_prefix="$KERNEL_NAME"
   [[ "$VARIANT" != "m52xq" ]] || zip_prefix="M52AGD"
 
+  # Preserve the requested public-facing package name; version detection is
+  # reported in logs and does not alter the BAKASU26 artifact naming scheme.
   ZIP_NAME="${zip_prefix}_${OS}_BAKASU26_${build_date}.zip"
   ZIP_PATH="$PACKAGE_BASE/$ZIP_NAME"
   export ZIP_NAME ZIP_PATH KERNEL_VERSION="$kernel_version" BUILD_DATE="$build_date"
