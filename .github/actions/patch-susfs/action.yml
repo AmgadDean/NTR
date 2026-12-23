@@ -101,9 +101,9 @@ runs:
                     guard_close = body[include_index + 1]
                     if not (guard_open.startswith("+#if") and guard_close.startswith("+#endif")):
                         raise SystemExit(f"Unexpected SUSFS include guard in {filename}")
-                    # Remove only the three upstream-specific include additions.
-                    # Keep functional additions that happen to share this hunk.
-                    del body[include_index - 1:include_index + 2]
+                    # Drop the entire upstream include hunk. Its context differs
+                    # in Samsung's vendor tree; functional declarations from this
+                    # hunk are reinserted at stable local-header anchors below.
                     old_count = sum(
                         line.startswith(" ") or (line.startswith("-") and not line.startswith("---"))
                         for line in body
@@ -112,12 +112,7 @@ runs:
                         line.startswith(" ") or (line.startswith("+") and not line.startswith("+++"))
                         for line in body
                     )
-                    new_start = int(header.group(3)) + new_line_offset
-                    result.append(
-                        f"@@ -{header.group(1)},{old_count} +{new_start},{new_count} @@{header.group(5)}\n"
-                    )
-                    result.extend(body)
-                    new_line_offset -= 3
+                    new_line_offset -= (new_count - old_count)
                     removed = True
                     i = next_index
                     continue
@@ -152,14 +147,16 @@ runs:
         from pathlib import Path
 
         anchors = {
-            "fs/namei.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS"),
-            "fs/namespace.c": ('#include "pnode.h"', "CONFIG_KSU_SUSFS"),
-            "fs/proc/base.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)"),
-            "fs/proc/fd.c": ('#include "../mount.h"', "CONFIG_KSU_SUSFS"),
-            "fs/proc/task_mmu.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)"),
-            "mm/memory.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS_SUS_MAP"),
+            "fs/namei.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS", ""),
+            "fs/namespace.c": ('#include "pnode.h"', "CONFIG_KSU_SUSFS",
+                '#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\nextern bool susfs_is_current_ksu_domain(void);\nextern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n\n#define CL_COPY_MNT_NS BIT(25) /* used by copy_mnt_ns() */\n\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n'),
+            "fs/proc/base.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)", ""),
+            "fs/proc/fd.c": ('#include "../mount.h"', "CONFIG_KSU_SUSFS",
+                '#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\nextern int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt);\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\nextern bool susfs_is_inode_sus_kstat(struct inode *inode, bool *out_is_fuse);\nextern void susfs_sus_kstat_spoof_proc_fd_seq_show(int *out_target_mnt_id, unsigned long *out_target_ino, dev_t target_dev);\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n'),
+            "fs/proc/task_mmu.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)", ""),
+            "mm/memory.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS_SUS_MAP", ""),
         }
-        for filename, (anchor, condition) in anchors.items():
+        for filename, (anchor, condition, declarations) in anchors.items():
             path = Path(filename)
             source = path.read_text()
             if "#include <linux/susfs_def.h>" not in source:
@@ -167,7 +164,11 @@ runs:
                     raise SystemExit(f"Cannot uniquely locate include boundary in {filename}")
                 block = f"#if {condition}\n#include <linux/susfs_def.h>\n#endif\n"
                 source = source.replace(anchor, block + anchor, 1)
-                path.write_text(source)
+            if declarations and declarations.strip() not in source:
+                if source.count(anchor) != 1:
+                    raise SystemExit(f"Cannot uniquely locate declaration boundary in {filename}")
+                source = source.replace(anchor, anchor + "\n\n" + declarations.rstrip(), 1)
+            path.write_text(source)
         print("Relocated SUSFS header includes for Samsung M52 source layout.")
         PY
         rm -f "$patch_file" "$filtered_patch"
