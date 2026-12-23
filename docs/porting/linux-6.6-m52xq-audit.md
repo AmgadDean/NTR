@@ -1417,3 +1417,28 @@ A deeper read of the stock Samsung SDE implementation now confirms that its DSC 
 - Stock `sde_encoder.c`, blob `5e146b0a83e0001be10cc44af8f1c85b5f90b469`, function `_sde_encoder_virt_populate_hw_res()`.
 
 No production driver code was changed in this audit. This resolves the architectural question of whether one DSC engine can be configured by stock SDE without split/merge, but does not yet make the candidate display pipeline boot-ready.
+
+
+### Stock Samsung resource-manager DSC-to-ping-pong constraint (2026-12-23)
+
+The stock resource manager adds an important routing constraint to the single-engine setup identified above.
+
+**Verified stock behavior**
+- `techpack/display/msm/sde/sde_rm.c`, blob `180d23027283bf01ccf600ef2d79fdfa96f9d42b`, defines a `SDE_RM_TOPOLOGY_SINGLEPIPE_DSC` topology with one layer mixer, one DSC encoder, and one interface.
+- `_sde_rm_reserve_dsc()` requests exactly `topology->num_comp_enc` DSC blocks. For a one-encoder topology, it reserves one DSC and returns without searching for a paired DSC.
+- `_sde_rm_check_dsc()` requires the selected ping-pong and DSC IDs to have matching parity: even DSC IDs route to even ping-pongs; odd IDs route to odd ping-pongs. The source comment explicitly documents this hardware routing rule.
+- The resource manager obtains the ping-pong reservation before reserving the DSC, then checks the DSC against that reserved ping-pong. Therefore a one-DSC configuration still requires a compatible PP/DSC pair; merely having one DSC block in the catalog is insufficient.
+- `sde_hw_catalog.c`, blob `1f66db5eb433c7eaf553043f49ccada44577ec83`, constructs ping-pong DSC capability from each ping-pong's per-index `DSC_OFF` catalog property for older catalog revisions. It does not establish the M52 runtime offset values by itself.
+
+**M52 porting consequence**
+- The Linux 6.6 M52 topology must reserve one LM, one interface, one DSC, and one ping-pong whose catalog ID parity is compatible with that DSC.
+- The candidate SC7280 catalog's single `DSC_0` means the selected ping-pong must be even-numbered. The exact M52-compatible ping-pong ID and whether it has the required DSC-side block/capability must be checked against the target hardware catalog and stock device-tree resource description before coding a fixed association.
+- Do not assume `PP_0` just because `DSC_0` is the only encoder; confirm the catalog's actual ping-pong DSC capability and resource topology.
+- The existence of the stock `SINGLEPIPE_DSC` topology proves the resource manager supports the one-encoder use case in principle. It does not prove which topology the M52 stock panel selects at runtime.
+
+**Next verification gate**
+1. Extract the M52 stock display catalog/device-tree node and record the actual DSC count, DSC base/length/features, ping-pong IDs and offsets, and DSC-capable ping-pong association.
+2. Compare those values with the candidate Linux 6.6 SC7280 catalog.
+3. Only then implement the one-engine DPU topology and reservation path, retaining generic multi-engine behavior for other platforms.
+
+No production driver code changed in this resource-manager audit.
