@@ -10,6 +10,11 @@
 # ==========================================================================
 
 PHONY := __headers
+
+# Serialize exported-header generation. Multiple parallel recipes can otherwise
+# race on headers_install.sh temporary output files in usr/include.
+.NOTPARALLEL: __headers
+
 __headers:
 
 include scripts/Kbuild.include
