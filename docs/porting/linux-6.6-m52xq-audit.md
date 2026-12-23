@@ -1539,3 +1539,24 @@ Source code inspected:
 - `arch/arm64/boot/dts/vendor/qcom/display/yupik-sde-common.dtsi`, stock blob `e44b556dac4a562dd19c296df0ec4c3cf4f360b7`.
 
 No production code or device-tree files changed.
+
+
+### Stock M52 DSC reservation topology (2026-12-23)
+
+The stock M52 resource manager contains a single-pipe DSC topology. This narrows the software-side requirement, although it still does not identify the physical PP selected at runtime.
+
+- Stock `sde_rm.c` defines `SDE_RM_TOPOLOGY_SINGLEPIPE_DSC` as **1 LM, 1 compression encoder, 1 interface, 1 CTL**, with no split-display requirement.
+- The same topology table defines multi-pipe DSC variants separately. The existence of those entries does not mean the M52 panel uses them.
+- `_sde_rm_reserve_dsc()` takes the requested encoder count from `reqs->topology->num_comp_enc`. For the single-pipe DSC topology it therefore reserves exactly one DSC block.
+- The reservation path first gathers the ping-pong blocks already reserved for the display, then checks the candidate DSC against the corresponding PP. The stock compatibility check requires matching PP/DSC ID parity. With one DSC, there is no second-DSC peer requirement.
+- The reservation function does not itself prove that PP0 is the selected PP: the PP list is supplied by the preceding LM/ping-pong reservation path, and its concrete contents depend on the effective catalog and available resources.
+- This confirms the correct Linux 6.6 target topology is capable of representing a **single DSC encoder** for the M52 use case. It does not justify retaining the candidate DPU path's unconditional two-DSC/two-LM reservation.
+- It also does not remove the earlier hardware-catalog gate: the candidate must expose a DSC-capable PP that is actually routable to the selected DSC resource, based on verified stock runtime capabilities.
+
+**Porting decision:** implement resource-count-driven single-DSC support across topology selection, DSC allocation, PP association, setup, and teardown as one coordinated change. Do not hardcode PP0/PP2, and do not change the M52 display catalog until the live R05 resource association is confirmed.
+
+Source inspected:
+- `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/sde/sde_rm.c`, stock resource-manager topology table, `_sde_rm_check_dsc()`, and `_sde_rm_reserve_dsc()`.
+- `AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts`, confirming the M52 R05 board overlay identity; it does not by itself expose the merged display catalog or runtime allocation.
+
+No production code or device-tree files changed.
