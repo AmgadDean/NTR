@@ -1596,3 +1596,31 @@ Source inspected:
 - Candidate `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6@wip-dev:drivers/gpu/drm/msm/disp/dpu1/catalog/dpu_7_2_sc7280.h`, SC7280 PP/DSC resource catalog.
 
 No production code or device-tree files changed.
+
+
+### M52 R05 SW83109 panel profile and selector trace (2026-12-23)
+
+A focused read of the actual m52xq_swa_ins_w00_r05.dts overlay resolves part of the panel-profile ambiguity and narrows the DSC packetization target.
+
+**Panel definition and profile data**
+- R05 fragment@72 defines ss_dsi_panel_SW83109_BF067XMM_FHD, with qcom,mdss-dsi-panel-name set to the same SW83109 name, samsung,panel-vendor = "BOE", and samsung,disp-model = "SW83109".
+- This panel is command mode (qcom,mdss-dsi-panel-type = "dsi_cmd_mode"), uses the TE pin, and defines DCS memory-start/continue commands.
+- Within this SW83109-specific fragment, the FHD120 timing profile uses 1080-pixel panel width, 540-pixel DSC slice width, 60-pixel slice height, 8 bpc, 8 bpp, and qcom,mdss-dsc-slice-per-pkt = <2>. Its declared display topology is <1 1 1>.
+- This is direct SW83109-specific R05 source evidence for two slices per packet. It is distinct from the unrelated r66451 profiles elsewhere in the same DTS and from other panel fragments that happen to use the same slice width.
+- R05 fragment@99 creates qcom,dsi-display@3 with label ss_dsi_panel_SW83109_BF067XMM_FHD and local phandle 0xfb.
+- The primary display node contains qcom,dsi-default-panel; fragment@34 modifies that property. The overlay uses local phandle/fixup machinery, so the textual source must be resolved as a compiled/applied overlay before asserting the final numeric phandle. The matching live merged FDT remains the authoritative check for the selected node.
+
+**What this establishes**
+- The two-slice packetization requirement is present in the SW83109 panel's own R05 FHD120 timing profile; it is not borrowed from the r66451 panel.
+- The panel's own topology declaration is single-pipe in the stock topology encoding, consistent with the separately audited stock SDE_RM_TOPOLOGY_SINGLEPIPE_DSC (1 LM, 1 DSC encoder, 1 interface, 1 CTL).
+- The remaining distinction is between the panel's profile declaration and the effective runtime-selected timing. The compiled R05 overlay / live merged FDT must confirm that the FHD120 profile is the active timing on this device. The live merged tree already identifies the M52XQ R05 board, but the source-level selector fixups should still be resolved before claiming a specific refresh profile is active.
+
+**Porting decision**
+- Treat slice_per_pkt = 2 as a required supported mode for the SW83109 FHD120 profile in the Linux 6.6 panel/DSI design.
+- Do not yet hardcode the DSI packet-count register value: the exact MDP stream register encoding still needs a matching controller implementation or hardware documentation.
+- The DPU remains gated on a verified M52 PP-to-DSC association and a M52-specific catalog. The one-LM/one-DSC topology declaration does not by itself identify the physical ping-pong.
+
+**Source reference**
+- AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts, blob 24222e56d59f9fbd180a728e4696b112a0edcc64, especially R05 fragments 34, 72 and 99.
+
+No production driver code, catalog, or device-tree files changed in this step.
