@@ -31,7 +31,7 @@ runs:
 
         def parse_hunk(lines, start, filename):
             header = lines[start]
-            match = re.match(r"@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(.*)", header)
+            match = re.match(r"@@ -(\d+)(?:,(\d+))? \\+(\d+)(?:,(\d+))? @@(.*)", header)
             if not match:
                 raise SystemExit(f"Malformed hunk header in {filename}: {header.rstrip()}")
             old_expected = int(match.group(2) or 1)
@@ -48,7 +48,7 @@ runs:
                     old_seen += 1
                 elif line.startswith("+") and not line.startswith("+++"):
                     new_seen += 1
-                elif line.startswith("\\\\"):
+                elif line.startswith("\\"):
                     pass
                 else:
                     raise SystemExit(f"Unexpected line inside SUSFS hunk in {filename}: {line.rstrip()}")
@@ -56,7 +56,7 @@ runs:
                 pos += 1
             if old_seen != old_expected or new_seen != new_expected:
                 raise SystemExit(f"Truncated SUSFS hunk in {filename}")
-            while pos < len(lines) and lines[pos].startswith("\\\\ No newline"):
+            while pos < len(lines) and lines[pos].startswith("\\ No newline"):
                 body.append(lines[pos])
                 pos += 1
             return match, body, pos
@@ -64,7 +64,7 @@ runs:
         sections = re.split(r"(?=^diff --git )", source, flags=re.M)
         output = []
         for section in sections:
-            file_match = re.match(r"diff --git a/(\\S+) b/(\\S+)", section)
+            file_match = re.match(r"diff --git a/(\S+) b/(\S+)", section)
             if not file_match or file_match.group(1) not in targets:
                 output.append(section)
                 continue
@@ -82,7 +82,7 @@ runs:
                 header, body, next_index = parse_hunk(lines, i, file_match.group(1))
                 include_index = next(
                     (k for k, line in enumerate(body)
-                     if line == "+#include <linux/susfs_def.h>\\n"),
+                     if line == "+#include <linux/susfs_def.h>\n"),
                     None,
                 )
                 if not removed and include_index is not None:
@@ -96,7 +96,7 @@ runs:
                     new_count = sum(line.startswith(" ") or (line.startswith("+") and not line.startswith("+++")) for line in body)
                     header = (
                         f"@@ -{header.group(1)},{old_count} "
-                        f"+{header.group(3)},{new_count} @@{header.group(5)}\\n"
+                        f"+{header.group(3)},{new_count} @@{header.group(5)}\n"
                     )
                     removed = True
 
