@@ -73,6 +73,7 @@ runs:
             result = []
             i = 0
             removed = False
+            new_line_offset = 0
             while i < len(lines):
                 if not lines[i].startswith("@@"):
                     result.append(lines[i])
@@ -80,6 +81,7 @@ runs:
                     continue
 
                 header_line, header, body, next_index = parse_hunk(lines, i, file_match.group(1))
+                adjusted_new_start = int(header.group(3)) + new_line_offset
                 include_index = next(
                     (k for k, line in enumerate(body)
                      if line == "+#include <linux/susfs_def.h>\n"),
@@ -96,11 +98,19 @@ runs:
                     new_count = sum(line.startswith(" ") or (line.startswith("+") and not line.startswith("+++")) for line in body)
                     header = (
                         f"@@ -{header.group(1)},{old_count} "
-                        f"+{header.group(3)},{new_count} @@{header.group(5)}\n"
+                        f"+{adjusted_new_start},{new_count} @@{header.group(5)}\n"
                     )
+                    new_line_offset -= 3
                     removed = True
+                else:
+                    if new_line_offset:
+                        result.append(
+                            f"@@ -{header.group(1)},{int(header.group(2) or 1)} "
+                            f"+{adjusted_new_start},{int(header.group(4) or 1)} @@{header.group(5)}\n"
+                        )
+                    else:
+                        result.append(header_line)
 
-                result.append(header_line)
                 result.extend(body)
                 i = next_index
 
