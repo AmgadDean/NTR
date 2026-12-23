@@ -14,17 +14,14 @@ runs:
         patch_file="$(mktemp "$(nova_tmp)/susfs-patch.XXXXXX")"
         fetch "$SUSFS_PATCH_URL" "$patch_file"
 
-        # This upstream 5.4 patch contains two obsolete vendor .rej-file
-        # deletions and assumes upstream include ordering. GNU patch can
-        # relocate/fuzz context against the Samsung-modified M52 5.4 tree.
-        # Dry-run first; any unresolved hunk fails the step (no partial build).
+        # Exclude vendor reject-file deletions and kernel/sys.c (which has
+        # a device-specific uname hook). Use git apply, not patch(1): the
+        # runner's patch implementation does not support GNU --exclude.
         log_info "Checking SUSFS patch against the Samsung M52 5.4 source"
-        patch --dry-run --batch --forward --fuzz=3 -p1 \
-          --exclude='*.rej' --exclude='kernel/sys.c' < "$patch_file"
+        git apply --check --exclude='*.rej' --exclude='kernel/sys.c' "$patch_file"
 
-        log_info "Applying SUSFS patch with context relocation (kernel/sys.c handled separately)"
-        patch --batch --forward --fuzz=3 -p1 \
-          --exclude='*.rej' --exclude='kernel/sys.c' < "$patch_file"
+        log_info "Applying SUSFS v2.4.0 patch (custom kernel/sys.c handled separately)"
+        git apply --exclude='*.rej' --exclude='kernel/sys.c' "$patch_file"
         rm -f "$patch_file"
 
         # The previous v2.3.0 patch did not provide the API required by the
