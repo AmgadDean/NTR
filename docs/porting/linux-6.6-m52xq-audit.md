@@ -1514,3 +1514,28 @@ A targeted review of the stock M52 R05 DTS file and SW83109 Samsung panel driver
 - Stock R05 DTS: `AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts`, blob `24222e56d59f9fbd180a728e4696b112a0edcc64`.
 - SW83109 panel driver: `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/samsung/SW83109_BF067XMM/ss_dsi_panel_SW83109_BF067XMM.c`, blob `455bdd4f52ea7522caa35d9145735365d07764c3`.
 - SW83109 panel command/header data: `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/samsung/SW83109_BF067XMM/ss_dsi_panel_SW83109_BF067XMM.h`, blob `05bdf794811fffda017743305be6855a924fe8e1`.
+
+
+### Yupik runtime SDE revision gate (2026-12-23)
+
+Further inspection of the stock catalog initialization and PP parser establishes exactly why the M52 R05 live tree and runtime SDE revision are both required before choosing a ping-pong.
+
+- In stock `sde_hw_catalog.c`, `_sde_get_hw_cfg()` uses `qcom,sde-hw-version` only if that property exists. The generic Yupik base DTS inspected above does not declare it, so stock falls back to `sde_kms_get_hw_version()`.
+- Stock `sde_kms_get_hw_version()` reads the live SDE MMIO revision register at offset `0x0` (`readl_relaxed(sde_kms->mmio + 0x0)`). Therefore the exact runtime major revision is not recoverable from the generic DTS values alone; it must be read from the live hardware or reliably decoded from an authoritative hardware dump.
+- In stock `_sde_hardware_pingpong_init()`, the PP parser assigns PP IDs sequentially from the `qcom,sde-pp-off` array. It only attempts to attach a per-PP DSC sub-block from `qcom,sde-dsc-off[i]` when the runtime SDE major version is below 7. The PP feature bit is set only when that indexed offset is nonzero.
+- The generic Yupik DTS supplies one `qcom,sde-dsc-off` resource, but does not supply a per-PP DSC offset array. For major revision 7 or later, the legacy per-PP DSC attachment branch is skipped entirely. The global DSC catalog resource and PP-side DSC capability/association are therefore distinct facts; one must not infer PP0 or PP2 capability solely from the existence of DSC_0 or the parity rule.
+- Stock catalog init gets the hardware revision before building the PP and DSC catalogs, so the effective PP capabilities depend on that live revision. The Yupik hardware capability table is selected by the platform hardware ID, separately from this revision-register read.
+
+**Next exact evidence needed**
+1. Obtain the live M52 R05 SDE register value at MDSS base + `0x0`, or a trustworthy stock boot log that reports the SDE core revision.
+2. Obtain the effective merged R05 DT node for `qcom,mdss_mdp@ae00000` and verify the PP/DSC arrays and any overlay modifications.
+3. Resolve the runtime LM/CTL/interface topology and actual DSC-to-PP association from the stock resource-manager allocation path.
+
+Until those are known, neither PP0 nor PP2 is selected for the Linux 6.6 port. The candidate DPU catalog must be adapted from verified resource topology, not from an assumed parity-only mapping.
+
+Source code inspected:
+- `techpack/display/msm/sde/sde_hw_catalog.c`, stock blob `1f66db5eb433c7eaf553043f49ccada44577ec83`, functions `_sde_get_hw_cfg()` and `_sde_hardware_pingpong_init()`.
+- `techpack/display/msm/sde/sde_kms.h`, inline `sde_kms_get_hw_version()`, which reads MMIO offset `0x0`.
+- `arch/arm64/boot/dts/vendor/qcom/display/yupik-sde-common.dtsi`, stock blob `e44b556dac4a562dd19c296df0ec4c3cf4f360b7`.
+
+No production code or device-tree files changed.
