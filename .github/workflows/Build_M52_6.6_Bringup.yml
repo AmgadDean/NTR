@@ -34,6 +34,15 @@ jobs:
           ref: b678a42d44e2d575b7fab550ba3d8bd04092c61f
           path: kernel
           fetch-depth: 1
+      - name: Apply audited M52 single-engine DSC adaptation
+        working-directory: kernel
+        run: |
+          set -euxo pipefail
+          python3 "$GITHUB_WORKSPACE/ntr/porting/linux-6.6/apply-m52-single-dsc.py"
+          # Guard the intended one-engine topology against accidental regression.
+          grep -A12 'if (dpu_kms->catalog->dsc_count == 1)' drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c | grep -q 'topology.num_dsc = 1'
+          grep -A12 'if (dpu_kms->catalog->dsc_count == 1)' drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c | grep -q 'topology.num_lm = 1'
+          grep -A85 'static void dpu_encoder_prep_dsc' drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c | grep -q 'enc_ip_w = (num_dsc > 1) ? intf_ip_w / 2 : intf_ip_w'
       - name: Apply audited M52 R05 device-tree corrections
         working-directory: kernel
         run: |
