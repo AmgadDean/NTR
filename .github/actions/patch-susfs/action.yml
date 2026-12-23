@@ -23,12 +23,12 @@ runs:
         for symbol in susfs_parse_priority_app_strings susfs_set_priority_uid_filter \
                       susfs_add_sus_avd_allowed_by_type susfs_add_sus_type; do
           if ! grep -Rqs "$symbol" fs/susfs.c include/linux/susfs.h; then
-            log_error "SUSFS patch is missing required API: $symbol"
+            die "SUSFS patch is missing required API: $symbol"
             exit 1
           fi
         done
         if ! grep -Rqs "CMD_SUSFS_SET_PRIORITY_UID_FILTER" fs/susfs.c include/linux/susfs.h KernelSU/kernel; then
-          log_error "SUSFS patch is missing the priority UID command definition"
+          die "SUSFS patch is missing the priority UID command definition"
           exit 1
         fi
         log_ok "Verified SUSFS 5.4 API compatibility with pinned SukiSU Nova"
