@@ -147,27 +147,27 @@ runs:
         from pathlib import Path
 
         anchors = {
-            "fs/namei.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS", ""),
-            "fs/namespace.c": ('#include "pnode.h"', "CONFIG_KSU_SUSFS",
+            "fs/namei.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS", '#include "internal.h"', ""),
+            "fs/namespace.c": ('#include "pnode.h"', "CONFIG_KSU_SUSFS", '#include "internal.h"',
                 '#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\nextern bool susfs_is_current_ksu_domain(void);\nextern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n\n#define CL_COPY_MNT_NS BIT(25) /* used by copy_mnt_ns() */\n\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n'),
-            "fs/proc/base.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)", ""),
-            "fs/proc/fd.c": ('#include "../mount.h"', "CONFIG_KSU_SUSFS",
+            "fs/proc/base.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)", '#include "internal.h"', ""),
+            "fs/proc/fd.c": ('#include "../mount.h"', "CONFIG_KSU_SUSFS", '#include "fd.h"',
                 '#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\nextern int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt);\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\nextern bool susfs_is_inode_sus_kstat(struct inode *inode, bool *out_is_fuse);\nextern void susfs_sus_kstat_spoof_proc_fd_seq_show(int *out_target_mnt_id, unsigned long *out_target_ino, dev_t target_dev);\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n'),
-            "fs/proc/task_mmu.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)", ""),
-            "mm/memory.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS_SUS_MAP", ""),
+            "fs/proc/task_mmu.c": ('#include "internal.h"', "defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)", '#include "internal.h"', ""),
+            "mm/memory.c": ('#include "internal.h"', "CONFIG_KSU_SUSFS_SUS_MAP", '#include "internal.h"', ""),
         }
-        for filename, (anchor, condition, declarations) in anchors.items():
+        for filename, (include_anchor, condition, declaration_anchor, declarations) in anchors.items():
             path = Path(filename)
             source = path.read_text()
             if "#include <linux/susfs_def.h>" not in source:
-                if source.count(anchor) != 1:
+                if source.count(include_anchor) != 1:
                     raise SystemExit(f"Cannot uniquely locate include boundary in {filename}")
                 block = f"#if {condition}\n#include <linux/susfs_def.h>\n#endif\n"
-                source = source.replace(anchor, block + anchor, 1)
+                source = source.replace(include_anchor, block + include_anchor, 1)
             if declarations and declarations.strip() not in source:
-                if source.count(anchor) != 1:
+                if source.count(declaration_anchor) != 1:
                     raise SystemExit(f"Cannot uniquely locate declaration boundary in {filename}")
-                source = source.replace(anchor, anchor + "\n\n" + declarations.rstrip(), 1)
+                source = source.replace(declaration_anchor, declaration_anchor + "\n\n" + declarations.rstrip(), 1)
             path.write_text(source)
         print("Relocated SUSFS header includes for Samsung M52 source layout.")
         PY
