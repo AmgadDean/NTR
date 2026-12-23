@@ -123,10 +123,10 @@ runs:
         PY
 
         log_info "Checking SUSFS functional hunks against the Samsung M52 5.4 source"
-        git apply --check --exclude='*.rej' --exclude='kernel/sys.c' "$filtered_patch"
+        git apply --recount --check --exclude='*.rej' --exclude='kernel/sys.c' "$filtered_patch"
 
         log_info "Applying SUSFS 5.4 functional patch"
-        git apply --exclude='*.rej' --exclude='kernel/sys.c' "$filtered_patch"
+        git apply --recount --exclude='*.rej' --exclude='kernel/sys.c' "$filtered_patch"
 
         # Add the SUSFS header at a stable local-header boundary instead of
         # relying on upstream include ordering that differs in Samsung's tree.
