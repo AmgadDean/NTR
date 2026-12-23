@@ -14,15 +14,83 @@ runs:
         patch_file="$(mktemp "$(nova_tmp)/susfs-patch.XXXXXX")"
         fetch "$SUSFS_PATCH_URL" "$patch_file"
 
-        # Exclude vendor reject-file deletions and kernel/sys.c (which has
-        # a device-specific uname hook). Use git apply, not patch(1): the
-        # runner's patch implementation does not support GNU --exclude.
-        log_info "Checking SUSFS patch against the Samsung M52 5.4 source"
-        git apply --check --exclude='*.rej' --exclude='kernel/sys.c' "$patch_file"
+        # The upstream patch assumes a generic 5.4 include layout. Samsung's
+        # M52 tree has vendor headers in these six files, so relocate only the
+        # SUSFS header-addition hunks; leave all functional SUSFS hunks intact.
+        filtered_patch="$(mktemp "$(nova_tmp)/susfs-filtered.XXXXXX")"
+        python3 - "$patch_file" "$filtered_patch" <<'PY'
+        import re
+        import sys
+        from pathlib import Path
 
-        log_info "Applying SUSFS v2.4.0 patch (custom kernel/sys.c handled separately)"
-        git apply --exclude='*.rej' --exclude='kernel/sys.c' "$patch_file"
-        rm -f "$patch_file"
+        source = Path(sys.argv[1]).read_text()
+        targets = {
+            "fs/namei.c", "fs/namespace.c", "fs/proc/base.c",
+            "fs/proc/fd.c", "fs/proc/task_mmu.c", "mm/memory.c",
+        }
+        sections = re.split(r"(?=^diff --git )", source, flags=re.M)
+        output = []
+        for section in sections:
+            match = re.match(r"diff --git a/(\S+) b/(\S+)", section)
+            if not match or match.group(1) not in targets:
+                output.append(section)
+                continue
+            lines = section.splitlines(keepends=True)
+            result = []
+            i = 0
+            removed = False
+            while i < len(lines):
+                if lines[i].startswith("@@"):
+                    j = i + 1
+                    while j < len(lines) and not lines[j].startswith("@@"):
+                        j += 1
+                    hunk = lines[i:j]
+                    additions = [x for x in hunk if x.startswith("+") and not x.startswith("+++")]
+                    deletions = [x for x in hunk if x.startswith("-") and not x.startswith("---")]
+                    if (not removed and additions == ["+#include <linux/susfs_def.h>\n"]
+                            and not deletions):
+                        removed = True
+                        i = j
+                        continue
+                result.append(lines[i])
+                i += 1
+            if not removed:
+                raise SystemExit(f"Expected SUSFS header hunk not found in {match.group(1)}")
+            output.append("".join(result))
+        Path(sys.argv[2]).write_text("".join(output))
+        PY
+
+        log_info "Checking SUSFS functional hunks against the Samsung M52 5.4 source"
+        git apply --check --exclude='*.rej' --exclude='kernel/sys.c' "$filtered_patch"
+
+        log_info "Applying SUSFS 5.4 functional patch"
+        git apply --exclude='*.rej' --exclude='kernel/sys.c' "$filtered_patch"
+
+        # Add the SUSFS header at a stable local-header boundary instead of
+        # relying on upstream include ordering that differs in Samsung's tree.
+        python3 - <<'PY'
+        from pathlib import Path
+
+        anchors = {
+            "fs/namei.c": '#include "internal.h"',
+            "fs/namespace.c": '#include "pnode.h"',
+            "fs/proc/base.c": '#include "internal.h"',
+            "fs/proc/fd.c": '#include "../mount.h"',
+            "fs/proc/task_mmu.c": '#include "internal.h"',
+            "mm/memory.c": '#include "internal.h"',
+        }
+        header = "#include <linux/susfs_def.h>"
+        for filename, anchor in anchors.items():
+            path = Path(filename)
+            source = path.read_text()
+            if header not in source:
+                if source.count(anchor) != 1:
+                    raise SystemExit(f"Cannot uniquely locate include boundary in {filename}")
+                source = source.replace(anchor, header + "\\n" + anchor, 1)
+                path.write_text(source)
+        print("Relocated SUSFS header includes for Samsung M52 source layout.")
+        PY
+        rm -f "$patch_file" "$filtered_patch"
 
         # The previous v2.3.0 patch did not provide the API required by the
         # pinned SukiSU Nova revision. Fail here if the 5.4 patch is incomplete.
