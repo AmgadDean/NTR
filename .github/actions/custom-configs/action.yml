@@ -74,7 +74,8 @@ runs:
           kcfg --enable CONFIG_KSU
           case "${HOOK_TYPE:-kprobes}" in
             kprobes)                              kcfg --enable CONFIG_KSU_KPROBES_HOOK ;;
-            scope-min-1.6|rksu|syscall|inline)    kcfg --enable CONFIG_KSU_MANUAL_HOOK ;;
+            scope-min-1.6|rksu|syscall)              kcfg --enable CONFIG_KSU_MANUAL_HOOK ;;
+            inline)                              kcfg --enable CONFIG_KSU_SUSFS ;;
             *) die "Unsupported hook type: ${HOOK_TYPE}" ;;
           esac
         fi
