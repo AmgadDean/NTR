@@ -14,8 +14,17 @@ runs:
         patch_file="$(mktemp "$(nova_tmp)/susfs-patch.XXXXXX")"
         fetch "$SUSFS_PATCH_URL" "$patch_file"
 
-        log_info "Applying SuSFS patch (kernel/sys.c handled separately for this kernel's custom uname logic)"
-        git apply --exclude=kernel/sys.c "$patch_file"
+        # This upstream 5.4 patch contains two obsolete vendor .rej-file
+        # deletions and assumes upstream include ordering. GNU patch can
+        # relocate/fuzz context against the Samsung-modified M52 5.4 tree.
+        # Dry-run first; any unresolved hunk fails the step (no partial build).
+        log_info "Checking SUSFS patch against the Samsung M52 5.4 source"
+        patch --dry-run --batch --forward --fuzz=3 -p1 \
+          --exclude='*.rej' --exclude='kernel/sys.c' < "$patch_file"
+
+        log_info "Applying SUSFS patch with context relocation (kernel/sys.c handled separately)"
+        patch --batch --forward --fuzz=3 -p1 \
+          --exclude='*.rej' --exclude='kernel/sys.c' < "$patch_file"
         rm -f "$patch_file"
 
         # The previous v2.3.0 patch did not provide the API required by the
@@ -55,7 +64,7 @@ runs:
         if "extern struct static_key_false susfs_is_uname_spoof_buffer_set;" not in source:
             if source.count(function) != 1:
                 raise SystemExit("Could not uniquely locate newuname() in kernel/sys.c")
-            source = source.replace(function, declarations + "\n" + function, 1)
+            source = source.replace(function, declarations + "\\n" + function, 1)
 
         marker = "memcpy(&tmp, utsname(), sizeof(tmp));"
         if "susfs_spoof_uname(&tmp);" not in source:
@@ -63,13 +72,13 @@ runs:
             if start < 0 or source.count(function) != 1:
                 raise SystemExit("Could not uniquely locate newuname() in kernel/sys.c")
 
-            next_syscall = source.find("\nSYSCALL_DEFINE", start + len(function))
+            next_syscall = source.find("\\nSYSCALL_DEFINE", start + len(function))
             end = next_syscall if next_syscall >= 0 else len(source)
             body = source[start:end]
 
             if body.count(marker) != 1:
                 raise SystemExit("Could not uniquely locate the utsname copy inside newuname()")
-            body = body.replace(marker, marker + "\n" + hook.rstrip(), 1)
+            body = body.replace(marker, marker + "\\n" + hook.rstrip(), 1)
             source = source[:start] + body + source[end:]
 
         path.write_text(source)
