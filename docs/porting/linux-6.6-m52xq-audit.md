@@ -1336,3 +1336,33 @@ Source references:
 - Candidate catalog/dpu_7_2_sc7280.h, blob cbaca4bf2864ac0c27dd9cc04f26b6966549be4b.
 
 No driver, DTS or panel code was changed in this audit. Display readiness remains BLOCKED; successful compile-only workflow #115 does not exercise DSC runtime programming and is not approved for flashing.
+
+
+### M52 two-slices-per-packet DSI register arithmetic review (2026-12-23)
+
+A focused review of the pinned candidate's DSI register definitions and timing setup narrows the packetization change, but does not yet establish enough hardware semantics to patch it safely.
+
+**Confirmed candidate behavior**
+- `dsi_update_dsc_timing()` sets `slice_per_intf = dsc->slice_count`, `total_bytes_per_intf = slice_chunk_size * slice_count`, `bytes_per_pkt = slice_chunk_size`, and `pkt_per_line = slice_count`. Its source comment explicitly scopes the implementation to one slice per packet.
+- In command mode, the function writes the packet-count and end-of-line fields in `REG_DSI_COMMAND_COMPRESSION_MODE_CTRL`; the register definitions expose separate two-bit stream packet-count fields and EOL-byte fields.
+- The command-mode MDP stream word count is currently `slice_chunk_size + 1`, where the extra byte is the DCS `write_memory_start` command. The source comment explicitly identifies the missing `slice_per_pkt` multiplier.
+- The panel/host API does not carry a slice-per-packet field today. The stock Samsung panel parser stores `slice_per_pkt` in its private DSC structure after accepting values 1 or 2; the candidate generic DRM DSC config only carries the total slice count and slice dimensions.
+
+**M52 arithmetic inputs**
+- Active R05 SW83109 mode: picture width 1080, two slices, each 540 pixels wide; DSC 1.1, 8 bpc, 8 bpp; command mode; `slice_per_pkt = 2`.
+- At 8 bpp, each 540-pixel slice chunk is 540 bytes. A packet containing both slices therefore carries 1080 compressed payload bytes, before the one-byte DCS command in the command-mode MDP stream word count.
+- The full line contains 1080 compressed payload bytes. Its EOL remainder modulo 3 is zero. There is one packet per line when both slices are grouped into one packet.
+
+**Why no arithmetic-only patch was applied**
+- The candidate register macro exposes a two-bit packet-count field, but the source currently writes `pkt_per_line >> 1`. The precise hardware encoding for the M52 one-packet/two-slice case must be confirmed rather than inferred from the field width.
+- The command-mode MDP word count and compression-mode packet count must describe the same packet grouping. The stream-control register, command-mode compression register and DSI controller's transfer scheduling must be checked together.
+- Video-mode `WC` programming is a separate path and must not be changed based only on this command-mode panel.
+- The standard `drm_dsc_config` currently lacks the stock private `slice_per_pkt` field. A narrowly scoped M52 host property or a justified generic API extension is needed; defaulting all DSC panels to two slices would regress other panels.
+
+**Next safe implementation gate**
+1. Trace the command-mode compression register semantics and MDP stream word-count semantics in matching Qualcomm/Samsung DSI controller documentation or an authoritative implementation for the same DSI hardware generation.
+2. Decide how to carry `slice_per_pkt` through the DRM panel-to-host interface without changing behavior for existing DSC panels.
+3. Add unit-style arithmetic/configuration assertions for the M52 mode: two slices per packet, 1080-byte compressed payload, one packet per line, 1081-byte command stream word count, and EOL remainder zero. These are expected arithmetic values, not proof of register encoding.
+4. Only then implement and compile the command-mode-specific change; retain existing video-mode behavior.
+
+No DSI host code, DRM API, panel driver, DPU code or active DTS binding was changed by this review. SW83109 remains blocked and no Linux 6.6 artifact is approved for flashing.
