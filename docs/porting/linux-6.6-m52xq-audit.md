@@ -1624,3 +1624,29 @@ A focused read of the actual m52xq_swa_ins_w00_r05.dts overlay resolves part of 
 - AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts, blob 24222e56d59f9fbd180a728e4696b112a0edcc64, especially R05 fragments 34, 72 and 99.
 
 No production driver code, catalog, or device-tree files changed in this step.
+
+
+
+### Stock Yupik ping-pong DSC attachment is SDE-revision-dependent (2026-12-23)
+
+A closer read of stock `sde_pp_parse_dt()` resolves an important conditional in the PP-to-DSC question.
+
+- The M52 Yupik common DTS declares four ordered PP offsets: PP0 `0x6a000`, PP1 `0x6b000`, PP2 `0x6c000`, PP3 `0x6d000`.
+- It declares exactly one ordered DSC offset: `qcom,sde-dsc-off = <0x81000>`.
+- Stock `sde_pp_parse_dt()` assigns PP IDs sequentially from `PINGPONG_0`, then, only when `major_version < SDE_HW_MAJOR(SDE_HW_VER_700)`, assigns each PP's DSC sub-block from the DSC offset array at the same index and sets `SDE_PINGPONG_DSC` when that offset is nonzero.
+- With the single-element DSC offset array, the indexed association is therefore PP0 -> DSC sub-block at `0x81000`; PP1–PP3 have no nonzero DSC sub-block entry. This conclusion is conditional on the runtime SDE major revision being below 7.
+- For SDE major revision 7 or newer, this legacy per-PP attachment path is skipped entirely. The stock source inspected here does not establish the equivalent newer-generation PP-to-DSC routing for that case.
+- The M52 common DTS does not declare `qcom,sde-hw-version`; stock `_sde_get_hw_cfg()` therefore falls back to reading the SDE hardware version register at MDSS MMIO base + `0x0`. The runtime major revision cannot be safely inferred from the generic Yupik DTS or from the board ID.
+
+**Updated decision**
+- PP0 is now a source-supported candidate only if the live M52 R05 SDE major revision is below 7; PP0 must not be hardcoded until that register value is known.
+- If the live revision is 7 or newer, this legacy stock PP attachment logic does not answer the routing question. We must trace the corresponding newer-generation hardware/catalog path before choosing any PP.
+- The immediate next evidence needed is the live SDE version register value (or a stock boot log/debug dump that reports the decoded SDE hardware version). Do not substitute a guessed revision based on SoC family.
+- No Linux 6.6 catalog or production driver changes are justified by this conditional finding alone.
+
+Source inspected:
+- `AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/vendor/qcom/display/yupik-sde-common.dtsi`, blob `e44b556dac4a562dd19c296df0ec4c3cf4f360b7`.
+- `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/sde/sde_hw_catalog.c`, especially `sde_pp_parse_dt()` around lines 3621–3696 and `_sde_get_hw_cfg()` around line 5053; blob SHA is recorded in the source repository.
+- Stock MDSS version fallback: `sde_kms_get_hw_version()` in `techpack/display/msm/sde/sde_kms.h`.
+
+No production driver code, catalog, or device-tree files changed in this step.
