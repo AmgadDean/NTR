@@ -1494,3 +1494,23 @@ A further cross-check compared the candidate Linux 6.6 MDP command-stream setup 
 **Decision:** no register writes or `slice_per_pkt` API changes are made in this step. The required authoritative evidence is a Qualcomm DSI controller programming guide for the exact controller generation, or a matching implementation that programs the same register block for a two-slice-per-packet command-mode DSC panel. Until then, the one-packet-per-line register value remains unverified.
 
 The next code work should remain limited to a host-side representation of `slice_per_pkt` and validation tests only after the hardware encoding is established. Do not alter the existing default for other DSC panels.
+
+
+### Stock panel-profile provenance check (2026-12-23)
+
+A targeted review of the stock M52 R05 DTS file and SW83109 Samsung panel driver found an important source-selection trap.
+
+- The file `arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts` contains multiple panel profiles, not just the active M52 SW83109 profile. For example, the `nt36672e` profiles at approximately lines 2686–3049 are unrelated video-mode panels.
+- The `r66451` profiles around lines 3065–3686 include command-mode DSC configurations with `qcom,mdss-dsc-slice-per-pkt = <2>`. Those are useful examples of Samsung's two-slice command-mode support, but they are **not** evidence that the M52 SW83109 panel uses the same register programming or command tables.
+- Another profile around lines 4600 onward is a 120 Hz FHD configuration with `slice-per-pkt = 1`; it is likewise not sufficient to characterize the SW83109 R05 panel without matching its panel node and phandle to the live merged FDT.
+- The SW83109 Samsung driver source is present at `techpack/display/msm/samsung/SW83109_BF067XMM/ss_dsi_panel_SW83109_BF067XMM.c` (blob `455bdd4f52ea7522caa35d9145735365d07764c3`) and its command/header data at `ss_dsi_panel_SW83109_BF067XMM.h` (blob `05bdf794811fffda017743305be6855a924fe8e1`). The driver contains panel lifecycle hooks and refers to its own command tables, but merely finding this driver does not identify which DTS profile is selected for the live R05 device.
+
+**Correction / decision**
+- Do not cite the unrelated `r66451` two-slice profile or the `nt36672e` / 120 Hz profiles as M52 SW83109 evidence.
+- The exact active profile must be identified by following the SW83109 node's label/phandle and panel-compatible/name through the M52 R05 overlay include graph, then matching it to the live merged FDT node.
+- Only after that mapping should the SW83109 on/off command tables, PPS delivery, DSC dimensions, and `slice-per-pkt` be ported. No driver code or register programming changed in this step.
+
+**Source references**
+- Stock R05 DTS: `AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts`, blob `24222e56d59f9fbd180a728e4696b112a0edcc64`.
+- SW83109 panel driver: `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/samsung/SW83109_BF067XMM/ss_dsi_panel_SW83109_BF067XMM.c`, blob `455bdd4f52ea7522caa35d9145735365d07764c3`.
+- SW83109 panel command/header data: `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/samsung/SW83109_BF067XMM/ss_dsi_panel_SW83109_BF067XMM.h`, blob `05bdf794811fffda017743305be6855a924fe8e1`.
