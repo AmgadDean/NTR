@@ -1366,3 +1366,19 @@ A focused review of the pinned candidate's DSI register definitions and timing s
 4. Only then implement and compile the command-mode-specific change; retain existing video-mode behavior.
 
 No DSI host code, DRM API, panel driver, DPU code or active DTS binding was changed by this review. SW83109 remains blocked and no Linux 6.6 artifact is approved for flashing.
+
+
+### DPU single-DSC resource reservation audit (2026-12-23)
+
+The candidate's SC7280/SM7325 catalog explicitly declares one DSC hard block:
+- `drivers/gpu/drm/msm/disp/dpu1/catalog/dpu_7_2_sc7280.h`, blob `cbaca4bf2864ac0c27dd9cc04f26b6966549be4b`: `sc7280_dsc[]` contains only `DSC_0`, with the source comment "sc7280 only has one DSC hard slice encoder".
+
+The generic DPU encoder path is not compatible with that catalog for a DSC-enabled display without adaptation:
+- `dpu_encoder_get_topology()` unconditionally reserves `num_dsc = 2` and `num_lm = 2` whenever a DSC config is present.
+- `dpu_encoder_use_dsc_merge()` assumes two DSC encoders and enables merge/multiplex based on that assumption.
+- `dpu_encoder_prep_dsc()` is explicitly documented as "coding only for 2LM, 2enc, 1 dsc config"; it requires both `hw_pp[0..1]` and `hw_dsc[0..1]`, sets `DSC_MODE_SPLIT_PANEL`, optionally `DSC_MODE_MULTIPLEX`, divides the input width by two, then configures both DSC entries.
+- The SC7280 catalog has one DSC block, so current resource reservation cannot satisfy this setup. This is a concrete incompatibility, not merely a runtime uncertainty.
+
+Stock Samsung SDE resource population is more flexible at the collection layer: it iterates up to `MAX_CHANNELS_PER_ENC`, stores each DSC block that was actually reserved, and independently associates a DSC ping-pong block when the ping-pong advertises `SDE_PINGPONG_DSC`. That alone does not prove the stock M52 uses one DSC engine for its two slices; it only shows the stock resource population does not hardcode exactly two entries in this function.
+
+**Implementation decision:** do not patch only `dpu_encoder_prep_dsc()`. The reservation topology, merge predicate, DSC pipe configuration, disable/cleanup path, and ping-pong association all need a consistent single-engine path. The safe M52 target is one LM / one interface / one DSC engine with full 1080-pixel picture width and two 540-pixel slices, but the exact hardware programming mode still needs corroboration from stock DSC setup code before implementation. No DPU source code or catalog was modified in this audit.
