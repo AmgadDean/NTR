@@ -31,7 +31,7 @@ runs:
         sections = re.split(r"(?=^diff --git )", source, flags=re.M)
         output = []
         for section in sections:
-            match = re.match(r"diff --git a/(\\S+) b/(\\S+)", section)
+            match = re.match(r"diff --git a/(\S+) b/(\S+)", section)
             if not match or match.group(1) not in targets:
                 output.append(section)
                 continue
@@ -47,7 +47,7 @@ runs:
                     hunk = lines[i:j]
                     include_index = next(
                         (k for k, line in enumerate(hunk)
-                         if line == "+#include <linux/susfs_def.h>\\n"),
+                         if line == "+#include <linux/susfs_def.h>\n"),
                         None,
                     )
                     if not removed and include_index is not None:
@@ -58,14 +58,14 @@ runs:
                             raise SystemExit(f"Unexpected SUSFS include guard in {match.group(1)}")
                         del hunk[include_index - 1:include_index + 2]
 
-                        header_match = re.match(r"@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@(.*)", hunk[0])
+                        header_match = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)", hunk[0])
                         if not header_match:
                             raise SystemExit(f"Malformed hunk header in {match.group(1)}")
                         old_count = sum(line.startswith(" ") or (line.startswith("-") and not line.startswith("---")) for line in hunk[1:])
                         new_count = sum(line.startswith(" ") or (line.startswith("+") and not line.startswith("+++")) for line in hunk[1:])
                         hunk[0] = (
                             f"@@ -{header_match.group(1)},{old_count} "
-                            f"+{header_match.group(2)},{new_count} @@{header_match.group(3)}\\n"
+                            f"+{header_match.group(2)},{new_count} @@{header_match.group(3)}\n"
                         )
                         removed = True
                     result.extend(hunk)
@@ -104,7 +104,7 @@ runs:
             if "#include <linux/susfs_def.h>" not in source:
                 if source.count(anchor) != 1:
                     raise SystemExit(f"Cannot uniquely locate include boundary in {filename}")
-                block = f"#if {condition}\\n#include <linux/susfs_def.h>\\n#endif\\n"
+                block = f"#if {condition}\n#include <linux/susfs_def.h>\n#endif\n"
                 source = source.replace(anchor, block + anchor, 1)
                 path.write_text(source)
         print("Relocated SUSFS header includes for Samsung M52 source layout.")
