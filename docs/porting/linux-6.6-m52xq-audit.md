@@ -1479,3 +1479,18 @@ The Samsung source checkout is available at `AmgadDean/m52-ost`, branch `sep-15/
 - Stock Yupik IDP include chain: `yupik-idp.dtsi` -> `yupik-sde-display-idp.dtsi` -> `yupik-sde-display.dtsi` -> `yupik-sde-display-common.dtsi` / `yupik-sde-common.dtsi`.
 
 No production driver code, catalog, or DTS was changed in this extraction.
+
+
+### Command-mode transfer scheduling boundary (2026-12-23)
+
+A further cross-check compared the candidate Linux 6.6 MDP command-stream setup with the stock Samsung DSI controller's generic command-DMA path.
+
+- The candidate programs `REG_DSI_CMD_MDP_STREAM0_CTRL` and `REG_DSI_CMD_MDP_STREAM0_TOTAL` for the MDP-fetched display stream. This is distinct from the generic CPU-originated DCS command path.
+- The stock Samsung `dsi_message_tx()` path builds a standard MIPI-DSI packet with `mipi_dsi_create_packet()`, copies/pads it into the command DMA buffer, and then kicks off command DMA. That path does not establish the MDP stream's DSC slice grouping or the encoding of the candidate's compression packet-count field.
+- The candidate command-mode DSC word count is explicitly documented in source as `slice_chunk_size * slice_per_pkt + 1`; the present implementation omits the multiplier because it assumes one slice per packet. For the M52's two 540-byte chunks, the expected payload is 1080 bytes and the extra DCS command byte yields 1081.
+- The compression control register exposes a stream-0 packet-per-line field, but the current driver writes `pkt_per_line >> 1`. The field's two-bit width alone is insufficient evidence for the exact hardware encoding. It would be unsafe to infer whether the value represents packet count, packet-count-minus-one, or a hardware-specific paired-slice encoding.
+- The stock command-DMA implementation is therefore useful for understanding panel command delivery and PPS transmission, but it is not an authoritative reference for MDP pixel-stream register programming.
+
+**Decision:** no register writes or `slice_per_pkt` API changes are made in this step. The required authoritative evidence is a Qualcomm DSI controller programming guide for the exact controller generation, or a matching implementation that programs the same register block for a two-slice-per-packet command-mode DSC panel. Until then, the one-packet-per-line register value remains unverified.
+
+The next code work should remain limited to a host-side representation of `slice_per_pkt` and validation tests only after the hardware encoding is established. Do not alter the existing default for other DSC panels.
