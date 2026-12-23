@@ -90,18 +90,33 @@ runs:
                 )
 
                 if has_susfs_include:
-                    allowed = all(
-                        not line or line.startswith("#if ") or
-                        line.startswith("#ifdef ") or line.startswith("#endif")
-                        or line == "#include <linux/susfs_def.h>"
-                        for line in added
+                    include_index = next(
+                        k for k, line in enumerate(body)
+                        if line.startswith("+") and line[1:].strip() == "#include <linux/susfs_def.h>"
                     )
-                    if deleted or not allowed:
-                        raise SystemExit(
-                            f"Refusing to drop non-include changes from SUSFS header hunk in {filename}"
-                        )
-                    # Drop the entire include-only hunk: its context is also
-                    # upstream-specific and does not match Samsung's vendor tree.
+                    if include_index == 0 or include_index + 1 >= len(body):
+                        raise SystemExit(f"Malformed SUSFS include guard in {filename}")
+                    guard_open = body[include_index - 1]
+                    guard_close = body[include_index + 1]
+                    if not (guard_open.startswith("+#if") and guard_close.startswith("+#endif")):
+                        raise SystemExit(f"Unexpected SUSFS include guard in {filename}")
+                    # Remove only the three upstream-specific include additions.
+                    # Keep functional additions that happen to share this hunk.
+                    del body[include_index - 1:include_index + 2]
+                    old_count = sum(
+                        line.startswith(" ") or (line.startswith("-") and not line.startswith("---"))
+                        for line in body
+                    )
+                    new_count = sum(
+                        line.startswith(" ") or (line.startswith("+") and not line.startswith("+++"))
+                        for line in body
+                    )
+                    new_start = int(header.group(3)) + new_line_offset
+                    result.append(
+                        f"@@ -{header.group(1)},{old_count} +{new_start},{new_count} @@{header.group(5)}\\n"
+                    )
+                    result.extend(body)
+                    new_line_offset -= 3
                     removed = True
                     i = next_index
                     continue
