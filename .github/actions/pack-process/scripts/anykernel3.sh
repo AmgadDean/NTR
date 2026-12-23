@@ -17,21 +17,44 @@ cp "$BOOT_DIR/Image" "$AK3_DIR/Image"
 cp "$BOOT_DIR/dts/vendor/qcom/$DTB_NAME" "$AK3_DIR/dtb"
 cp "$BOOT_DIR/dtbo.img" "$AK3_DIR/dtbo.img"
 
-# Replace the upstream AnyKernel3 banner with M52AGD branding.
+# Read the exact BakaSU revision and SuSFS version used for this build.
+KSU_DIR="$GITHUB_WORKSPACE/KernelSU"
+BAKASU_VERSION="unknown"
+if [[ -d "$KSU_DIR/.git" ]]; then
+  BAKASU_VERSION="$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || git -C "$KSU_DIR" rev-parse --short HEAD)"
+fi
+
+SUSFS_VERSION="disabled"
+SUSFS_HEADER="$GITHUB_WORKSPACE/KernelSU/kernel/include/linux/susfs.h"
+if [[ -f "$SUSFS_HEADER" ]]; then
+  detected_susfs="$(sed -nE 's/^[[:space:]]*#define[[:space:]]+SUSFS_VERSION[[:space:]]+"([^"]+)".*/\1/p' "$SUSFS_HEADER" | head -n1)"
+  [[ -z "$detected_susfs" ]] || SUSFS_VERSION="$detected_susfs"
+fi
+
 BANNER_DEVICE="${VARIANT:-m52xq}"
 BANNER_VERSION="${KERNEL_VERSION:-unknown}"
-BANNER_DATE="${BUILD_DATE:-$(date -u +%Y%m%d)}"
+BANNER_BUILD_TIME="$(TZ= Africa/Cairo date '+%Y-%m-%d %H:%M:%S %Z')"
+
 cat > "$AK3_DIR/banner" <<BANNER_EOF
 ==============================================
-              M 5 2 A G D
-          SAMSUNG GALAXY M52
+                  M52AGD
+           BAKASU KERNEL INSTALLER
 ==============================================
-              One UI Kernel
-          Device : $BANNER_DEVICE
-          Version: $BANNER_VERSION
-          Build  : $BANNER_DATE
+
+        Samsung Galaxy M52 ($BANNER_DEVICE)
+           One UI | Linux 5.4
+
+----------------------------------------------
+        BakaSU       : $BAKASU_VERSION
+        SUSFS        : $SUSFS_VERSION
+----------------------------------------------
+
+        Kernel       : $BANNER_VERSION
+        Build Date   : ${BANNER_BUILD_TIME% *}
+        Build Time   : ${BANNER_BUILD_TIME#* }
 ==============================================
-     Flash carefully. Keep a backup.
+
+            Installing kernel...
 ==============================================
 BANNER_EOF
 
@@ -40,4 +63,4 @@ BANNER_EOF
   zip -r -9 "$ZIP_PATH" . -x '.git' -x '.git/*' -x '*/.git/*'
 )
 
-log_ok "AnyKernel3 package created with M52AGD installer banner"
+log_ok "AnyKernel3 package created with M52AGD BakaSU/SuSFS installer banner"
