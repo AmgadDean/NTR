@@ -23,9 +23,18 @@ resolve_ksu_version_suffix() {
 }
 
 make_zip_name() {
-  require_vars KERNEL_NAME OS VARIANT PACKAGE_BASE
+  require_vars KERNEL_NAME OS VARIANT PACKAGE_BASE OUT_DIR GITHUB_WORKSPACE
   resolve_ksu_version_suffix
-  ZIP_NAME="${KERNEL_NAME}_${OS}_$(date +%Y%m%d-%H%M)_${BUILD_TYPE}${KSU_VERSION_SUFFIX}_${VARIANT}.zip"
+
+  local kernel_version
+  kernel_version="$(make -s -C "$GITHUB_WORKSPACE" O="$OUT_DIR" kernelrelease)"
+  [[ -n "$kernel_version" ]] || die "Unable to determine kernel release for package name"
+  kernel_version="${kernel_version//[^A-Za-z0-9._+-]/_}"
+
+  local build_date
+  build_date="$(date +%Y%m%d)"
+
+  ZIP_NAME="${KERNEL_NAME}_${OS}_${VARIANT}_${kernel_version}_${BUILD_TYPE}${KSU_VERSION_SUFFIX}_${build_date}.zip"
   ZIP_PATH="$PACKAGE_BASE/$ZIP_NAME"
-  export ZIP_NAME ZIP_PATH
+  export ZIP_NAME ZIP_PATH KERNEL_VERSION="$kernel_version" BUILD_DATE="$build_date"
 }
