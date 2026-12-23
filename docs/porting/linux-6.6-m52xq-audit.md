@@ -1560,3 +1560,39 @@ Source inspected:
 - `AmgadDean/m52-ost@sep-15/stock:arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_swa_ins_w00_r05.dts`, confirming the M52 R05 board overlay identity; it does not by itself expose the merged display catalog or runtime allocation.
 
 No production code or device-tree files changed.
+
+
+### Candidate DPU single-DSC implementation gap (2026-12-23)
+
+The stock single-pipe topology was compared directly with the pinned Linux 6.6 candidate implementation. This identifies a coordinated set of blockers and rules out a narrow one-line fix.
+
+**Stock behavior**
+- The stock topology table explicitly defines `SDE_RM_TOPOLOGY_SINGLEPIPE_DSC` as `1 LM, 1 DSC encoder, 1 interface, 1 CTL`, with no split-display requirement.
+- Stock LM reservation obtains the ping-pong associated with the selected LM through `_sde_rm_check_lm_and_get_connected_blks()`. The later DSC reservation receives that already-reserved PP list and allocates one DSC against the corresponding PP.
+- Therefore the stock single-engine case is a single LM/PP/DSC/CTL path. It is not a two-DSC merge topology.
+
+**Pinned Linux 6.6 candidate blockers**
+- `dpu_encoder_get_topology()` unconditionally sets `num_dsc = 2`, `num_lm = 2`, and `num_intf = 1` whenever DSC is enabled.
+- `dpu_encoder_use_dsc_merge()` hardcodes two DSC engines and treats that count as the merge decision.
+- `dpu_encoder_prep_dsc()` requires both entries in `hw_pp[]` and `hw_dsc[]`, always enables split-panel mode, halves the encoder input width, and configures both entries.
+- Atomic mode-set does retrieve the number of DSC resources actually reserved, but the prep path ignores that count and still expects two. A one-DSC catalog alone therefore cannot make this code safe.
+- The candidate SC7280 catalog exposes one DSC resource (`DSC_0`) and explicitly comments that SC7280 has one DSC hard-slice encoder. However, its PP entries currently advertise only the dither feature; they do not advertise a DSC-capable PP feature.
+- Candidate SC7280 PP and DSC register bases also differ from the stock Yupik resource offsets already audited. The SC7280 catalog must not be treated as an M52 catalog merely because both platforms expose one DSC resource.
+
+**Implementation boundary**
+A correct port needs all of the following to agree:
+1. M52-specific DPU catalog with verified register bases, DSC capability, and PP routing.
+2. Topology selection capable of reserving 1 LM, 1 PP, 1 DSC, 1 interface, and 1 CTL for this panel.
+3. Resource-count-aware DSC merge/split decisions.
+4. One-engine setup using the full DSC picture width, without split-panel or multiplex mode; retain the multi-engine path for platforms that need it.
+5. Matching disable/teardown and CTL flush behavior, including the single-engine case.
+6. Validation that the PP chosen by resource allocation can route to the selected DSC on the live M52 R05 hardware.
+
+**Decision:** no production patch is made yet. The candidate catalog's PP DSC capability and register mapping are not verified for M52, and the live stock PP-to-DSC association remains unknown. Patching only `dpu_encoder_get_topology()` or `dpu_encoder_prep_dsc()` now could reserve a non-routable pipeline or leave the hardware incompletely configured.
+
+Source inspected:
+- Stock `AmgadDean/m52-ost@sep-15/stock:techpack/display/msm/sde/sde_rm.c`, topology table and LM/DSC reservation paths.
+- Candidate `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6@wip-dev:drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c`, topology selection, DSC merge decision, atomic reservation, resource assignment, and DSC setup.
+- Candidate `Project-Kernel-Panic/android_kernel_samsung_sm7325-6.6@wip-dev:drivers/gpu/drm/msm/disp/dpu1/catalog/dpu_7_2_sc7280.h`, SC7280 PP/DSC resource catalog.
+
+No production code or device-tree files changed.
