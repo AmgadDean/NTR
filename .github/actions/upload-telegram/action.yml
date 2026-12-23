@@ -32,11 +32,9 @@ runs:
         : "${TG_BOT_TOKEN:?Missing repository secret TG_BOT_TOKEN}"
         : "${TG_CHAT_ID:?Missing repository secret TG_CHAT_ID}"
 
-        # GitHub secrets are sometimes pasted with a trailing newline or spaces.
         TG_BOT_TOKEN="$(printf '%s' "$TG_BOT_TOKEN" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
         TG_CHAT_ID="$(printf '%s' "$TG_CHAT_ID" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 
-        # Telegram bot tokens have the form <numeric-id>:<token>.
         if [[ ! "$TG_BOT_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]]; then
           die "TG_BOT_TOKEN is malformed. Re-copy the token from @BotFather into the TG_BOT_TOKEN repository secret (do not include 'bot' or quotes)."
         fi
@@ -55,7 +53,7 @@ runs:
 
         build_caption() {
           printf '📦 <b>%s</b> 📦\n====================\n📱 %s 📱\n\n🖥️ <b>OS:</b> %s\n⚙️ <b>Type:</b> %s\n🏷️ <b>Release:</b> %s\n📝 <b>Changelog:</b>\n%s\n🔗 <b>Commit:</b>\n<a href="%s">%s</a>\n\n⬇️ <b>Manager:</b> <a href="%s">link</a>' \
-            "$KERNEL_NAME" "$VARIANT" "$OS" "${PACKAGE_MODE:-unknown}" "${RELEASE_TYPE:-beta}" \
+            "$(html_escape "$KERNEL_NAME")" "$(html_escape "$VARIANT")" "$(html_escape "$OS")" "$(html_escape "${PACKAGE_MODE:-unknown}")" "$(html_escape "${RELEASE_TYPE:-beta}")" \
             "$1" "$COMMIT_LINK" "$GITHUB_SHA" "$RUN_LINK"
         }
 
@@ -88,19 +86,32 @@ runs:
 
         log_info "Uploading $ZIP_NAME to Telegram..."
         RESPONSE_FILE="$(mktemp)"
-        HTTP_CODE="$(curl --fail-with-body --silent --show-error --no-progress-meter -X POST \
+        if ! HTTP_CODE="$(curl --silent --show-error --no-progress-meter -X POST \
           "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
           -F "chat_id=${TG_CHAT_ID}" \
           -F "document=@${ZIP_PATH};filename=${ZIP_NAME}" \
           --form-string "caption=${CAPTION}" \
           --form-string "parse_mode=HTML" \
-          -o "$RESPONSE_FILE" -w '%{http_code}')" || die "Could not reach the Telegram API"
+          -o "$RESPONSE_FILE" -w '%{http_code}')"; then
+          echo "Telegram transport error response:"
+          cat "$RESPONSE_FILE" || true
+          rm -f "$RESPONSE_FILE"
+          die "Telegram API request could not be completed"
+        fi
 
         if [[ "$HTTP_CODE" != "200" ]]; then
           echo "Telegram API response (HTTP $HTTP_CODE):"
           cat "$RESPONSE_FILE"
           echo
-          die "Telegram upload failed"
+          rm -f "$RESPONSE_FILE"
+          die "Telegram upload rejected. Check the API description above; common causes are an incorrect TG_CHAT_ID or missing bot posting permissions."
+        fi
+
+        if ! grep -q '"ok"[[:space:]]*:[[:space:]]*true' "$RESPONSE_FILE"; then
+          echo "Unexpected Telegram API response:"
+          cat "$RESPONSE_FILE"
+          rm -f "$RESPONSE_FILE"
+          die "Telegram API did not confirm the upload"
         fi
 
         rm -f "$RESPONSE_FILE"
