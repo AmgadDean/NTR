@@ -67,31 +67,9 @@ runs:
         PY
 
         # Linux 5.4 struct clocksource has no vdso_clock_mode member.
-        # SukiSU's vDSO data-page rewrite above remains in place; omit only
-        # the newer clocksource member update that cannot compile here.
-        python3 - <<'PY'
-        from pathlib import Path
-        p = Path("KernelSU/kernel/extension/cpu_spoof.c")
-        s = p.read_text()
-        old = """                {
-                    struct clocksource **curr_cs_ptr =
-                        (struct clocksource **)find_kernel_symbol_exact(
-                            "curr_clocksource");
-                    if (curr_cs_ptr && *curr_cs_ptr) {
-                        (*curr_cs_ptr)->vdso_clock_mode =
-                            VDSO_CLOCKMODE_ARCHTIMER;
-                    } else {
-                        pr_warn("ksu: set_spoof_cpu failed to resolve 'curr_clocksource'\\n");
-                        ++missing;
-                    }
-                }
-
-"""
-        assert s.count(old) == 1, "Unexpected cpu_spoof clocksource compatibility block"
-        p.write_text(s.replace(old, "", 1))
-        print("Applied Linux 5.4 cpu_spoof clocksource compatibility patch")
-        PY
-
+        # Keep SukiSU's vDSO data-page rewrite and remove only the newer
+        # clocksource member update, which is unavailable in this kernel.
+        python3 -c 'import pathlib,re; p=pathlib.Path("KernelSU/kernel/extension/cpu_spoof.c"); s=p.read_text(); pattern=r"(?ms)^ {16}\\{\\n {20}struct clocksource \\*\\*curr_cs_ptr =.*?^ {16}\\}\\n\\n"; s2,n=re.subn(pattern,"",s,count=1); assert n == 1, "Expected one unsupported clocksource update block"; p.write_text(s2); print("Applied Linux 5.4 cpu_spoof clocksource compatibility patch")'
 
         # Wire the cloned tree into the kernel build, idempotently.
         ln -sfn ../KernelSU/kernel drivers/kernelsu
