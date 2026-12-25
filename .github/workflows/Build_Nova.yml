@@ -163,7 +163,7 @@ jobs:
         uses: ./.github/actions/setup-finasu
 
       - name: 🛡️ SuSFS integration
-        if: ${{ env.SUSFS_ENABLED == 'true' }}
+        if: ${{ env.SUSFS_ENABLED == 'true' && env.ROOT_IMPL != 'finasu' }}
         timeout-minutes: 15
         uses: ./.github/actions/patch-susfs
 
@@ -178,7 +178,7 @@ jobs:
         uses: ./.github/actions/patch-hook
 
       - name: 🧱 Kernel backport patches
-        if: ${{ env.KERNELSU_ENABLED == 'true' }}
+        if: ${{ env.KERNELSU_ENABLED == 'true' && env.ROOT_IMPL != 'finasu' }}
         timeout-minutes: 15
         uses: ./.github/actions/patch-backport
 
