@@ -52,8 +52,9 @@ runs:
         }
 
         build_caption() {
-          printf '📦 <b>%s</b> 📦\n====================\n📱 %s 📱\n\n🖥️ <b>OS:</b> %s\n⚙️ <b>Type:</b> %s\n🏷️ <b>Release:</b> %s\n📝 <b>Changelog:</b>\n%s\n🔗 <b>Commit:</b>\n<a href="%s">%s</a>\n\n⬇️ <b>Manager:</b> <a href="%s">link</a>' \
+          printf '📦 <b>%s</b> 📦\n====================\n📱 %s 📱\n\n🖥️ <b>OS:</b> %s\n⚙️ <b>Type:</b> %s\n🏷️ <b>Release:</b> %s\n🧩 <b>BakaSU:</b> %s\n🔖 <b>BakaSU commit:</b> %s\n🛡️ <b>SuSFS:</b> %s\n📝 <b>Changelog:</b>\n%s\n🔗 <b>Commit:</b>\n<a href="%s">%s</a>\n\n⬇️ <b>Manager:</b> <a href="%s">link</a>' \
             "$(html_escape "$KERNEL_NAME")" "$(html_escape "$VARIANT")" "$(html_escape "$OS")" "$(html_escape "${PACKAGE_MODE:-unknown}")" "$(html_escape "${RELEASE_TYPE:-beta}")" \
+            "$(html_escape "${BAKASU_VERSION:-disabled}")" "$(html_escape "${BAKASU_COMMIT:-unknown}")" "$(html_escape "${SUSFS_VERSION:-unknown}")" \
             "$1" "$COMMIT_LINK" "$GITHUB_SHA" "$RUN_LINK"
         }
 
