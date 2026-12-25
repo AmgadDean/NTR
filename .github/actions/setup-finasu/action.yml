@@ -125,6 +125,37 @@ runs:
         grep -q 'task_work_add(tsk, cb, true)' "$DYNAMIC_MANAGER"
         log_ok "Applied Linux 5.4 dynamic_manager compatibility adjustment"
 
+        # FinaSU's allowlist policy has the same newer task_work API usage.
+        # Linux 5.4 takes a bool notify argument, not TWA_RESUME, and
+        # put_task_struct() is declared by <linux/sched/task.h>.
+        ALLOWLIST="$GITHUB_WORKSPACE/FinaSU/kernel/policy/allowlist.c"
+        python3 - "$ALLOWLIST" <<'PY'
+        from pathlib import Path
+        import sys
+
+        path = Path(sys.argv[1])
+        source = path.read_text()
+
+        for header in ("#include <linux/version.h>", "#include <linux/sched/task.h>"):
+            if header not in source:
+                source = header + "\\n" + source
+
+        old_call = "if (task_work_add(tsk, cb, TWA_RESUME)) {"
+        new_call = """#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 7, 0)
+            if (task_work_add(tsk, cb, true)) {
+        #else
+            if (task_work_add(tsk, cb, TWA_RESUME)) {
+        #endif"""
+        if old_call not in source:
+            raise SystemExit("allowlist task_work_add compatibility anchor not found")
+        source = source.replace(old_call, new_call, 1)
+        path.write_text(source)
+        print("Applied Linux 5.4 allowlist task_work/header compatibility")
+        PY
+        grep -q '#include <linux/sched/task.h>' "$ALLOWLIST"
+        grep -q 'task_work_add(tsk, cb, true)' "$ALLOWLIST"
+        log_ok "Applied Linux 5.4 allowlist compatibility adjustment"
+
         # Fail early if the source tree was not actually wired into Kbuild.
         test -L drivers/kernelsu
         grep -q 'kernelsu' drivers/Makefile
