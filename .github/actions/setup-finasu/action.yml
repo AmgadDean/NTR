@@ -31,6 +31,60 @@ runs:
         fi
         log_ok "Applied Linux 5.4 page-table header compatibility adjustment"
 
+        # FinaSU v1.8.0 uses newer task_work and fsnotify interfaces.
+        # Adapt only the Linux 5.4-era API; keep upstream paths for newer kernels.
+        PKG_OBSERVER="$GITHUB_WORKSPACE/FinaSU/kernel/manager/pkg_observer.c"
+        python3 - "$PKG_OBSERVER" <<'PY'
+        from pathlib import Path
+        import sys
+
+        path = Path(sys.argv[1])
+        source = path.read_text()
+
+        old_call = "if (!task_work_add(current, cb, TWA_RESUME))"
+        new_call = """#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 7, 0)
+                if (!task_work_add(current, cb, true))
+        #else
+                if (!task_work_add(current, cb, TWA_RESUME))
+        #endif"""
+        if old_call not in source:
+            raise SystemExit("FinaSU task_work_add compatibility anchor not found")
+        source = source.replace(old_call, new_call, 1)
+
+        old_ops = """static const struct fsnotify_ops ksu_ops = {
+            .handle_inode_event = ksu_handle_inode_event,
+        };"""
+        new_ops = """#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
+        /* Linux 5.4 exposes the generic handle_event callback. */
+        static int ksu_handle_event_compat(struct fsnotify_group *group, struct inode *inode,
+                                           u32 mask, const void *data, int data_type,
+                                           const struct qstr *file_name, u32 cookie,
+                                           struct fsnotify_iter_info *iter_info)
+        {
+            (void)group;
+            (void)data;
+            (void)data_type;
+            (void)iter_info;
+            return ksu_handle_inode_event(NULL, mask, inode, NULL, file_name, cookie);
+        }
+        static const struct fsnotify_ops ksu_ops = {
+            .handle_event = ksu_handle_event_compat,
+        };
+        #else
+        static const struct fsnotify_ops ksu_ops = {
+            .handle_inode_event = ksu_handle_inode_event,
+        };
+        #endif"""
+        if old_ops not in source:
+            raise SystemExit("FinaSU fsnotify_ops compatibility anchor not found")
+        source = source.replace(old_ops, new_ops, 1)
+        path.write_text(source)
+        print("Applied Linux 5.4 task_work and fsnotify compatibility adjustments")
+        PY
+        grep -q 'task_work_add(current, cb, true)' "$PKG_OBSERVER"
+        grep -q '.handle_event = ksu_handle_event_compat' "$PKG_OBSERVER"
+        log_ok "Applied Linux 5.4 task_work/fsnotify compatibility adjustment"
+
         # Fail early if the source tree was not actually wired into Kbuild.
         test -L drivers/kernelsu
         grep -q 'kernelsu' drivers/Makefile
