@@ -13,12 +13,6 @@ on:
           - a52sxq
           - m52xq
 
-      kernelsu:
-        description: "Enable KernelSU?"
-        required: true
-        type: boolean
-        default: false
-
       SuSFS:
         description: "Enable SuSFS?"
         required: true
