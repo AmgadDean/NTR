@@ -1,0 +1,26 @@
+name: FinaSU source integration
+description: Integrate the upstream FinaSU kernel driver into the checked-out kernel tree.
+runs:
+  using: composite
+  steps:
+    - name: 🧩 Fetch and integrate FinaSU
+      shell: bash
+      run: |
+        set -euo pipefail
+        source "$GITHUB_WORKSPACE/.github/lib/common.sh"
+        cd "$GITHUB_WORKSPACE"
+
+        FINASU_REF="${FINASU_REF:-v1.8.0}"
+        echo "Integrating FinaSU ref: $FINASU_REF"
+        rm -rf FinaSU
+        git clone --depth=1 --filter=blob:none --branch "$FINASU_REF" https://github.com/LyraVoid/FinaSU.git FinaSU
+
+        # Run the upstream integration script against this kernel source.
+        FINASU_DIR="$GITHUB_WORKSPACE/FinaSU" FINASU_KEEP_SOURCE=1 \
+          sh "$GITHUB_WORKSPACE/FinaSU/kernel/setup.sh" --dir "$GITHUB_WORKSPACE/FinaSU"
+
+        # Fail early if the source tree was not actually wired into Kbuild.
+        test -L drivers/kernelsu
+        grep -q 'kernelsu' drivers/Makefile
+        grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig
+        log_ok "FinaSU $FINASU_REF source linked into kernel tree"
