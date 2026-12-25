@@ -46,9 +46,13 @@ make_zip_name() {
   local zip_prefix="$KERNEL_NAME"
   [[ "$VARIANT" != "m52xq" ]] || zip_prefix="M52AGD"
 
-  # Preserve the requested public-facing package name; version detection is
-  # reported in logs and does not alter the BAKASU26 artifact naming scheme.
-  ZIP_NAME="${zip_prefix}_${OS}_BAKASU26_${build_date}.zip"
+  local bakasu_label=""
+  if [[ "${KERNELSU_ENABLED:-false}" == "true" ]]; then
+    bakasu_label="${BAKASU_VERSION:-unknown}"
+    bakasu_label="${bakasu_label//[^A-Za-z0-9._+-]/_}"
+    bakasu_label="_${bakasu_label}"
+  fi
+  ZIP_NAME="${zip_prefix}_${OS}_BAKASU26${bakasu_label}_${build_date}.zip"
   ZIP_PATH="$PACKAGE_BASE/$ZIP_NAME"
   export ZIP_NAME ZIP_PATH KERNEL_VERSION="$kernel_version" BUILD_DATE="$build_date"
 }
