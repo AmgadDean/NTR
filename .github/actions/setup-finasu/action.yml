@@ -19,6 +19,18 @@ runs:
         FINASU_DIR="$GITHUB_WORKSPACE/FinaSU" FINASU_KEEP_SOURCE=1 \
           sh "$GITHUB_WORKSPACE/FinaSU/kernel/setup.sh" --dir "$GITHUB_WORKSPACE/FinaSU"
 
+        # Linux 5.4 has no <linux/pgtable.h>. FinaSU's sucompat.c already
+        # includes <linux/mm.h>, which provides the architecture page-table
+        # definitions through <asm/pgtable.h> on this kernel tree.
+        SUCOMPAT="$GITHUB_WORKSPACE/FinaSU/kernel/feature/sucompat.c"
+        grep -q '#include <linux/mm.h>' "$SUCOMPAT"
+        sed -i '/^[[:space:]]*#include <linux\/pgtable\.h>[[:space:]]*$/d' "$SUCOMPAT"
+        if grep -q '#include <linux/pgtable.h>' "$SUCOMPAT"; then
+          echo "::error::Linux 5.4 compatibility adjustment did not remove linux/pgtable.h"
+          exit 1
+        fi
+        log_ok "Applied Linux 5.4 page-table header compatibility adjustment"
+
         # Fail early if the source tree was not actually wired into Kbuild.
         test -L drivers/kernelsu
         grep -q 'kernelsu' drivers/Makefile
