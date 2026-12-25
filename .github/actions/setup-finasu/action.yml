@@ -24,11 +24,22 @@ runs:
         # definitions through <asm/pgtable.h> on this kernel tree.
         SUCOMPAT="$GITHUB_WORKSPACE/FinaSU/kernel/feature/sucompat.c"
         grep -q '#include <linux/mm.h>' "$SUCOMPAT"
-        sed -i '/^[[:space:]]*#include <linux\/pgtable\.h>[[:space:]]*$/d' "$SUCOMPAT"
-        if grep -q '#include <linux/pgtable.h>' "$SUCOMPAT"; then
-          echo "::error::Linux 5.4 compatibility adjustment did not remove linux/pgtable.h"
-          exit 1
-        fi
+        # Use Python rather than sed -i: setup.sh may leave this source as a
+        # symlink, and GNU sed -i can replace the link instead of editing its target.
+        python3 - "$SUCOMPAT" <<'PY'
+        from pathlib import Path
+        import sys
+
+        path = Path(sys.argv[1])
+        source = path.read_text()
+        lines = source.splitlines(keepends=True)
+        filtered = [line for line in lines if line.strip() != "#include <linux/pgtable.h>"]
+        if len(filtered) == len(lines):
+            raise SystemExit("Expected linux/pgtable.h include was not found as a standalone line")
+        path.write_text("".join(filtered))
+        if any(line.strip() == "#include <linux/pgtable.h>" for line in path.read_text().splitlines()):
+            raise SystemExit("Linux 5.4 pgtable include removal failed")
+        PY
         log_ok "Applied Linux 5.4 page-table header compatibility adjustment"
 
         # FinaSU v1.8.0 uses newer task_work and fsnotify interfaces.
