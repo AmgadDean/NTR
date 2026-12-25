@@ -46,6 +46,7 @@ cat > "$AK3_DIR/banner" <<BANNER_EOF
 
 ----------------------------------------------
         BakaSU       : $BAKASU_VERSION
+        BakaSU SHA   : $BAKASU_COMMIT
         SUSFS        : $SUSFS_VERSION
 ----------------------------------------------
 
