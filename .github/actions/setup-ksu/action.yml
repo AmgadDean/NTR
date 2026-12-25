@@ -37,6 +37,11 @@ runs:
           git -C KernelSU checkout --detach FETCH_HEAD
         fi
         log_info "Checked out KernelSU revision $(git -C KernelSU rev-parse --short HEAD)"
+        BAKASU_COMMIT="$(git -C KernelSU rev-parse HEAD)"
+        BAKASU_VERSION="$(git -C KernelSU describe --tags --always 2>/dev/null || git -C KernelSU rev-parse --short HEAD)"
+        persist_env BAKASU_VERSION BAKASU_COMMIT
+        log_ok "BakaSU version: $BAKASU_VERSION"
+        log_info "BakaSU commit: $BAKASU_COMMIT"
 
         # Add the two v2.4.0 SuSFS commands missing from the pinned BakaSU revision.
         # Keep the BakaSU commit itself pinned; only extend its kernel-side dispatcher.
