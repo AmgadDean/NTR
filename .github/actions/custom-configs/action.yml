@@ -70,6 +70,10 @@ runs:
         require_files "$CONFIG_FILE"
         kcfg() { scripts/config --file "$CONFIG_FILE" "$@"; }
 
+        if [[ "${ROOT_IMPL:-kernelsu-next}" == "finasu" && "${SUSFS_ENABLED:-false}" == "true" ]]; then
+          die "FinaSU SUSFS is not enabled in this port yet: the current M52 SUSFS patch must be audited and adapted to FinaSU v1.8.0 before use."
+        fi
+
         if [[ "${KERNELSU_ENABLED:-false}" == "true" ]]; then
           if [[ "${ROOT_IMPL:-kernelsu-next}" == "finasu" ]]; then
             # FinaSU's own Kconfig uses the tracepoint backend by default.
