@@ -37,7 +37,7 @@ on:
         default: "https://github.com/Baka-SU/BakaSU.git"
 
       ksu_branch:
-        description: "BakaSU ref (custom defaults to latest upstream main commit)"
+        description: "BakaSU source ref — main tracks the latest upstream code"
         required: false
         type: choice
         default: "main"
@@ -47,9 +47,9 @@ on:
           - custom
 
       ksu_branch_custom:
-        description: "BakaSU branch, tag, or commit"
+        description: "Only used when BakaSU ref is custom"
         required: false
-        default: "v1.0.0"
+        default: ""
 
       hook_type:
         description: "KernelSU hook type"
