@@ -85,6 +85,45 @@ runs:
         grep -q '.handle_event = ksu_handle_event_compat' "$PKG_OBSERVER"
         log_ok "Applied Linux 5.4 task_work/fsnotify compatibility adjustment"
 
+        # FinaSU's dynamic manager also uses the newer task_work enum API.
+        # Linux 5.4 takes a boolean notify argument and declares put_task_struct
+        # through <linux/sched/task.h>.
+        DYNAMIC_MANAGER="$GITHUB_WORKSPACE/FinaSU/kernel/manager/dynamic_manager.c"
+        python3 - "$DYNAMIC_MANAGER" <<'PY'
+        from pathlib import Path
+        import sys
+
+        path = Path(sys.argv[1])
+        source = path.read_text()
+
+        if "#include <linux/version.h>" not in source:
+            anchor = "#include <linux/string.h>\n"
+            if anchor not in source:
+                raise SystemExit("dynamic_manager version-header anchor not found")
+            source = source.replace(anchor, anchor + "#include <linux/version.h>\n", 1)
+
+        if "#include <linux/sched/task.h>" not in source:
+            anchor = "#include <linux/sched.h>\n"
+            if anchor not in source:
+                raise SystemExit("dynamic_manager sched-header anchor not found")
+            source = source.replace(anchor, anchor + "#include <linux/sched/task.h>\n", 1)
+
+        old_call = "if (task_work_add(tsk, cb, TWA_RESUME))"
+        new_call = """#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 7, 0)
+            if (task_work_add(tsk, cb, true))
+        #else
+            if (task_work_add(tsk, cb, TWA_RESUME))
+        #endif"""
+        if old_call not in source:
+            raise SystemExit("dynamic_manager task_work_add compatibility anchor not found")
+        source = source.replace(old_call, new_call, 1)
+        path.write_text(source)
+        print("Applied Linux 5.4 dynamic_manager task_work/header compatibility")
+        PY
+        grep -q '#include <linux/sched/task.h>' "$DYNAMIC_MANAGER"
+        grep -q 'task_work_add(tsk, cb, true)' "$DYNAMIC_MANAGER"
+        log_ok "Applied Linux 5.4 dynamic_manager compatibility adjustment"
+
         # Fail early if the source tree was not actually wired into Kbuild.
         test -L drivers/kernelsu
         grep -q 'kernelsu' drivers/Makefile
