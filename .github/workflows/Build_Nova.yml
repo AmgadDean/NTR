@@ -17,7 +17,7 @@ on:
         description: "Root implementation"
         required: true
         type: choice
-        default: "kernelsu-next"
+        default: "finasu"
         options:
           - kernelsu-next
           - finasu
