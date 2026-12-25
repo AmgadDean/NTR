@@ -13,15 +13,6 @@ on:
           - a52sxq
           - m52xq
 
-      root_impl:
-        description: "Root implementation"
-        required: true
-        type: choice
-        default: "finasu"
-        options:
-          - kernelsu-next
-          - finasu
-
       kernelsu:
         description: "Enable KernelSU?"
         required: true
@@ -116,8 +107,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ROOT_IMPL: ${{ github.event.inputs.root_impl }}
-  KERNELSU_ENABLED: ${{ github.event.inputs.kernelsu == 'true' || github.event.inputs.root_impl == 'finasu' }}
+  ROOT_IMPL: kernelsu-next
+  KERNELSU_ENABLED: 'true'
   SUSFS_ENABLED: ${{ github.event.inputs.SuSFS }}
   NOMOUNT_ENABLED: ${{ github.event.inputs.nomount }}
   KSU_REPO: ${{ github.event.inputs.ksu_repo }}
@@ -153,17 +144,11 @@ jobs:
         uses: ./.github/actions/build-ready
 
       - name: 🧩 KernelSU integration
-        if: ${{ env.KERNELSU_ENABLED == 'true' && env.ROOT_IMPL != 'finasu' }}
         timeout-minutes: 30
         uses: ./.github/actions/setup-ksu
 
-      - name: 🧩 FinaSU source integration
-        if: ${{ env.ROOT_IMPL == 'finasu' }}
-        timeout-minutes: 30
-        uses: ./.github/actions/setup-finasu
-
       - name: 🛡️ SuSFS integration
-        if: ${{ env.SUSFS_ENABLED == 'true' && env.ROOT_IMPL != 'finasu' }}
+        if: ${{ env.SUSFS_ENABLED == 'true' }}
         timeout-minutes: 15
         uses: ./.github/actions/patch-susfs
 
@@ -173,12 +158,12 @@ jobs:
         uses: ./.github/actions/patch-nomount
 
       - name: 🪝 Kernel hook patch
-        if: ${{ env.KERNELSU_ENABLED == 'true' && env.ROOT_IMPL != 'finasu' && env.HOOK_TYPE != 'kprobes' }}
+        if: ${{ env.HOOK_TYPE != 'kprobes' }}
         timeout-minutes: 15
         uses: ./.github/actions/patch-hook
 
       - name: 🧱 Kernel backport patches
-        if: ${{ env.KERNELSU_ENABLED == 'true' && env.ROOT_IMPL != 'finasu' }}
+        if: ${{ env.KERNELSU_ENABLED == 'true' }}
         timeout-minutes: 15
         uses: ./.github/actions/patch-backport
 
