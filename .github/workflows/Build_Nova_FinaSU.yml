@@ -1,0 +1,143 @@
+name: 🔥 NovaKernel FinaSU Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "Target device"
+        required: true
+        type: choice
+        options:
+          - all
+          - a73xq
+          - a52sxq
+          - m52xq
+
+      nomount:
+        description: "Enable NoMount?"
+        required: true
+        type: boolean
+        default: false
+
+      lto:
+        description: "Clang LTO mode (full needs the large swap and a long build)"
+        required: true
+        type: choice
+        default: "default"
+        options:
+          - default
+          - thin
+          - full
+          - none
+
+      upload_to_telegram:
+        description: "Upload build to Telegram?"
+        required: true
+        type: boolean
+        default: true
+
+      release_type:
+        description: "Release type"
+        required: true
+        type: choice
+        default: "beta"
+        options:
+          - stable
+          - beta
+
+      changelog:
+        description: "Build changelog / notes"
+        required: false
+        default: "No changelog provided"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-build-${{ github.ref }}-${{ github.event.inputs.variant }}
+  cancel-in-progress: true
+
+env:
+  ROOT_IMPL: finasu
+  KERNELSU_ENABLED: 'true'
+  SUSFS_ENABLED: 'false'
+  NOMOUNT_ENABLED: ${{ github.event.inputs.nomount }}
+  LTO_MODE: ${{ github.event.inputs.lto }}
+  # Kernel name, OS label, clang toolchain, per-device values, DTB name and
+  # every external patch/tool URL live in .github/config/nova-env.sh, which
+  # build-env loads once for the whole job.
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    name: "🔨 Build (${{ matrix.device }})"
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ github.event.inputs.variant == 'all' && fromJSON('["a73xq","a52sxq","m52xq"]') || fromJSON(format('["{0}"]', github.event.inputs.variant)) }}
+
+    env:
+      VARIANT: ${{ matrix.device }}
+
+    steps:
+      - name: ⏰ Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: ⌛ Compilation environment preparation
+        uses: ./.github/actions/build-env
+
+      - name: ⚙️ Get necessary tools
+        uses: ./.github/actions/build-ready
+
+      - name: 🧩 FinaSU source integration
+        if: ${{ env.ROOT_IMPL == 'finasu' }}
+        timeout-minutes: 30
+        uses: ./.github/actions/setup-finasu
+
+      - name: 🛡️ NoMount integration
+        if: ${{ env.NOMOUNT_ENABLED == 'true' }}
+        timeout-minutes: 15
+        uses: ./.github/actions/patch-nomount
+
+      - name: ⚙️ Custom Kernel Configs
+        timeout-minutes: 15
+        uses: ./.github/actions/custom-configs
+
+      - name: ⚡ LTO configuration
+        timeout-minutes: 10
+        uses: ./.github/actions/lto
+
+      - name: 🚀 Build Process
+        timeout-minutes: ${{ github.event.inputs.lto == 'full' && 240 || 90 }}
+        uses: ./.github/actions/build-process
+
+      - name: 📦 Build Modules
+        timeout-minutes: 20
+        uses: ./.github/actions/build-modules
+
+      - name: 🔩 Pack Process
+        timeout-minutes: 30
+        uses: ./.github/actions/pack-process
+
+      - name: 📤 Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.VARIANT }}-novakernel
+          path: ${{ env.ZIP_PATH }}
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: 📤 Upload to Telegram
+        if: ${{ success() && github.event.inputs.upload_to_telegram == 'true' }}
+        uses: ./.github/actions/upload-telegram
+        with:
+          bot-token: ${{ secrets.TG_BOT_TOKEN }}
+          chat-id: ${{ secrets.TG_CHAT_ID }}
+          release-type: ${{ github.event.inputs.release_type }}
+          changelog: ${{ github.event.inputs.changelog }}
+
+      - name: 📋 Job summary
+        if: always()
+        uses: ./.github/actions/job-summary
