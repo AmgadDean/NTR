@@ -113,7 +113,8 @@ runs:
             if (task_work_add(tsk, cb, true))
         #else
             if (task_work_add(tsk, cb, TWA_RESUME))
-        #endif"""
+        #endif
+        """
         if old_call not in source:
             raise SystemExit("dynamic_manager task_work_add compatibility anchor not found")
         source = source.replace(old_call, new_call, 1)
